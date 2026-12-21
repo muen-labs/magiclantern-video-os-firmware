@@ -37,6 +37,14 @@ renderer keeps its fixed blue palette. 6D r7 core `5d6cdb5b…` / sym
 `d9516016…` and the shared lvgl_ui.mo `ff167f1e…` are installed for camera
 test; camera confirmation of tally/theme on 6D is pending.
 
+**Revision 8 — startup HUD sync (2026-12-21).** The first native top-strip
+draw now also draws the stock bottom strip in the same BMP-locked pass, so
+the bottom strip no longer appears after the top at boot. Shared source change;
+6D autoexec `708212090e17…` / sym `a598e5901b44…` installed over r7. The UI
+module, settings, SD overclock, Tally and Theme are unchanged.
+
+**Localization scope:** [all 25 stock Canon menu languages](docs/LOCALIZATION-SCOPE.md).
+
 Branch: `video-os-6d`, forked from `video-os-canon-menu` at `481e7a3a2`.
 The 6D is Magic Lantern platform `6D.116` (DIGIC 5+, 720 × 480 main LCD,
 **no touchscreen**). The official ML reference is the 2025-06-20

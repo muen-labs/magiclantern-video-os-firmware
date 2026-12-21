@@ -48,6 +48,7 @@ static volatile int vo70_write_speed_fits;
 static int vo70_vu_drawn;
 static int vo70_tally_frame_on;
 static int vo70_tally_y;
+static int vo70_bottom_synced;
 
 void videoos_hud_native_write_speed_update(int speed_x100, int fits)
 {
@@ -193,6 +194,7 @@ static void vo70_draw_top(void)
     uint32_t now = get_ms_clock();
     int first = !vo70_drawn || y != vo70_drawn_y;
     int resumed = vo70_drawn && (uint32_t)(now - vo70_last_draw_ms) > 500;
+    if (first) vo70_bottom_synced = 0;
     if (first && vo70_tally_frame_on)
         vo70_tally_erase_frame(vo70_tally_y);
     if (first && vo70_drawn)
@@ -266,14 +268,32 @@ static void vo70_draw_top(void)
     vo70_drawn = 1;
     vo70_drawn_y = y;
     vo70_last_draw_ms = now;
+
+    /*
+     * LiveView's stock bottom bar normally has its own, later slot in the
+     * display loop.  On boot that made the custom header appear first and
+     * the bottom strip follow noticeably later.  Draw the stock bottom bar
+     * once here, while we already hold BMP_LOCK and have just activated the
+     * native header.  should_draw_bottom_bar() keeps its normal guards; if
+     * it is not ready yet, the following audio ticks retry until it is.
+     */
+    if (!vo70_bottom_synced && should_draw_bottom_bar())
+    {
+        draw_ml_bottombar();
+        vo70_bottom_synced = 1;
+    }
 }
 
 void videoos_hud_native_audio_tick(void)
 {
     if (vo70_active())
         vo70_draw_top();
-    else if (vo70_tally_frame_on)
-        vo70_tally_erase_frame(vo70_tally_y);
+    else
+    {
+        vo70_bottom_synced = 0;
+        if (vo70_tally_frame_on)
+            vo70_tally_erase_frame(vo70_tally_y);
+    }
 }
 
 int videoos_hud_native_redraw(int top, int bottom)
@@ -293,6 +313,7 @@ int videoos_hud_native_redraw(int top, int bottom)
         vo70_drawn = 0;
         vo70_status_state = -1;
     }
+    vo70_bottom_synced = 0;
     if (vo70_tally_frame_on)
         vo70_tally_erase_frame(vo70_tally_y);
     if (!RECORDING)

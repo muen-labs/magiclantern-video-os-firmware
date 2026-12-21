@@ -255,6 +255,18 @@ Blue for the old baseline.
 The host frames `59c0`, `59c`–`59f` and `59g` cover Preferences page 1,
 Dark Red, Dark Blue, Dark Green, restored Orange and the Language row.
 
+**HUD startup synchronization.** On entry to Movie LiveView the native top
+strip was visible before the stock ML bottom strip because the display loop
+calls them in different slots. `vo70_draw_top()` now calls the normal
+`draw_ml_bottombar()` once, under the same BMP lock, when the top strip is
+first activated. `should_draw_bottom_bar()` still enforces its original
+conditions; if it is not ready yet, the following 50 ms audio ticks retry.
+Later top/bottom cadence is unchanged. This fixes boot ordering on 70D and 6D
+from the shared source; on-camera confirmation is pending.
+
+**[Localization scope: all 25 stock languages](docs/LOCALIZATION-SCOPE.md).**
+Only Video OS is in scope; the simplified ML renderer remains as it is.
+
 **Half-shutter fix (mlv_lite.mo):** `raw_rec_should_preview()` previously made
 `Preview=Real-time` return to ML Framing preview whenever a long half-shutter
 press was detected. That is the slow redraw seen while acquiring focus. In the

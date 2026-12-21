@@ -204,6 +204,9 @@ No item focus border appears on open or after changing tab/page. Down moves
     Green in Preferences → page 2 → Theme. Stored as `videoos.theme` in
     `lvgl_ui.cfg`. Only the Video OS renderer follows it; the simplified ML
     menus stay blue. Language sits beside Theme on the same page.
+  - Startup HUD sync: the first custom top-strip draw now draws the stock
+    bottom strip in the same BMP-locked pass, removing the visible boot delay
+    before the bottom strip appeared. Normal later cadence is unchanged.
 - **Five custom cropmark BMPs** in `data/cropmks_videoos/`:
   - `Academy.bmp` — 1.37:1, 527×384
   - `Cinemascope.bmp` — 2.39:1, 720×301
