@@ -25,11 +25,9 @@
 #define VON_W 720
 #define VON_BAR_H 32
 
-#define VON_VU_X 24
-#define VON_VU_W 152
-#define VON_VU_H 12
-#define VON_VU_GAP 1
-#define VON_VU_ROW1 3
+#define VON_VU_X 4
+#define VON_VU_Y 4
+#define VON_VU_W 160
 
 /* FULL is the default for this first proof so the meters can be inspected
  * immediately.  RED ONLY follows the accepted automatic-reveal behaviour. */
@@ -109,19 +107,14 @@ static void vo70_draw_vu(int bar_y)
     {
         if (vo70_vu_drawn)
         {
-            bmp_fill(COLOR_BLACK, 10, bar_y + VON_VU_ROW1, 174,
-                     VON_VU_H * 2 + VON_VU_GAP);
+            bmp_fill(COLOR_BLACK, 0, bar_y + VON_VU_Y, 248, 24);
             vo70_vu_drawn = 0;
         }
         return;
     }
 
     vo70_vu_drawn = 1;
-    uint32_t label_font = FONT(FONT_SMALL, COLOR_WHITE, COLOR_BLACK);
-    bmp_printf(label_font, 10, bar_y + VON_VU_ROW1, "L");
-    bmp_printf(label_font, 10, bar_y + VON_VU_ROW1 + VON_VU_H + VON_VU_GAP, "R");
-    audio_draw_hud_meter(VON_VU_X, bar_y + VON_VU_ROW1,
-                         VON_VU_W, VON_VU_H, VON_VU_GAP);
+    audio_draw_hud_meters(VON_VU_X, bar_y + VON_VU_Y, VON_VU_W);
 }
 
 static void vo70_draw_status(int bar_y)
