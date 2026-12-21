@@ -225,6 +225,10 @@ const canon_option_t canon_options[CANON_OPTION_COUNT] = {
     { "Square", "1:1", 0 },
     { "Vertical", "9:16", 0 },
     { "Widescreen", "16:9", 0 },
+    { "Orange", "", 0 },
+    { "Dark Red", "", 0 },
+    { "Dark Blue", "", 0 },
+    { "Dark Green", "", 0 },
 };
 
 const canon_row_t canon_rows[CANON_ROW_COUNT] = {
@@ -303,6 +307,7 @@ const canon_row_t canon_rows[CANON_ROW_COUNT] = {
     { "cropPhoto", "Show in photo mode", "Show cropmarks outside movie mode. ON displays them in still photo mode.", 78, 0, 0, 76, 0 },
     { "cropPlay", "Show in PLAY mode", "Also show cropmarks while playing back images.", 79, 0, 0, 76, 0 },
     { "tally", "Tally", "Show a red frame around LiveView while recording.", 81, 0, 0, 0xffff, 0 },
+    { "theme", "Theme", "Video OS accent colour. The simplified ML menus stay blue.", 82, 224, 4, 0xffff, 1 },
 };
 
 const canon_page_t canon_pages[CANON_PAGE_COUNT] = {
@@ -315,7 +320,7 @@ const canon_page_t canon_pages[CANON_PAGE_COUNT] = {
     { "", 26, 6 },
     { "", 32, 6 },
     { "", 38, 3 },
-    { "", 69, 5 },
+    { "", 69, 6 },
     { "", 41, 11 },
     { "", 52, 7 },
     { "", 59, 3 },
@@ -415,4 +420,5 @@ const char *const canon_value_initial[CANON_VALUE_COUNT] = {
     "OFF",
     "",
     "OFF",
+    "Orange",
 };

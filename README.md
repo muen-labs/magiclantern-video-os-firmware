@@ -200,6 +200,9 @@ No item focus border appears on open or after changing tab/page. Down moves
   - REC/STBY notify (`OFF`, Red Crossout, REC/STBY);
   - Tally (`videoos.tally.enabled` in core config, default OFF; native HUD
     red recording frame with the top line below the black header, no module).
+  - Video OS accent theme: **Orange** (default), Dark Red, Dark Blue or Dark
+    Green in Screen → Theme. Stored as `videoos.theme` in `lvgl_ui.cfg`.
+    Only the Video OS renderer follows it; the simplified ML menus stay blue.
 - **Five custom cropmark BMPs** in `data/cropmks_videoos/`:
   - `Academy.bmp` — 1.37:1, 527×384
   - `Cinemascope.bmp` — 2.39:1, 720×301

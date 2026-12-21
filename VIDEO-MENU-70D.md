@@ -226,6 +226,30 @@ a confirmation photo.
 Rev5: the native HUD reasserts all four red edges on every HUD update while
 recording, so camera/overlay redraws cannot leave the border intermittent.
 
+**Video OS Theme switcher (Screen, first page, below Tally).** The accent-only
+palette is selectable in place: **Orange** (default), **Dark Red**,
+**Dark Blue**, and **Dark Green**. Choosing a value updates the selected tab
+pill, focused-row outline/value, active page number/title underline and
+accented dialog borders immediately, with no restart. The setting is
+`videoos.theme` in `ML/SETTINGS/lvgl_ui.cfg` (0 Orange, 1 Dark Red,
+2 Dark Blue, 3 Dark Green) and is saved immediately. Values are anchored to
+portable ML palette entries so they survive the 70D's 8-bit display.
+
+| Theme | Selection / outline | Active-page accent |
+|---|---|---|
+| Orange | `#E76D00` | `#D95E4C` |
+| Dark Red | `#C80000` | `#EA0001` |
+| Dark Blue | `#0042D4` | `#20BBD9` |
+| Dark Green | `#009900` | `#01AD01` |
+
+The theme is read only by the custom Canon-style Video OS renderer. The
+simplified ML renderer keeps its fixed blue `THEME_ACCENT` and all its
+existing colours. ON green, warning orange, REC/danger red, cropmark guide
+colours and the HUD/tally are unchanged. Orange shares the palette's pure
+orange with warnings, so the preview/page notes that reserve; choose Dark
+Blue for the old baseline. Host frames `59c`–`59f` cover Dark Red, Dark Blue,
+Dark Green and restoring Orange; all pass.
+
 **Half-shutter fix (mlv_lite.mo):** `raw_rec_should_preview()` previously made
 `Preview=Real-time` return to ML Framing preview whenever a long half-shutter
 press was detected. That is the slow redraw seen while acquiring focus. In the

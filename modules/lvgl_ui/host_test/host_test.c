@@ -1889,6 +1889,42 @@ int main(int argc, char **argv)
                host_tally_enabled, host_config_saves - saves_before_tally);
         failures++;
     }
+    // Theme: Video OS-only accumulator. Default Orange, live repaint + save.
+    renderer->key(MENU_RENDERER_KEY_DOWN);         // Theme
+    if (videoos_menu_theme != 0)
+    {
+        printf("FAIL: Video OS theme default %d, expected Orange(0)\n", videoos_menu_theme);
+        failures++;
+    }
+    int saves_before_theme = host_config_saves;
+    int previous_theme = 0;
+    for (int target = 1; target <= 3; target++)
+    {
+        renderer->key(MENU_RENDERER_KEY_SET);      // open at previous theme
+        press_key_n(MENU_RENDERER_KEY_DOWN, target - previous_theme);
+        renderer->key(MENU_RENDERER_KEY_SET);      // apply + close
+        if (videoos_menu_theme != target || host_config_saves != saves_before_theme + target)
+        {
+            printf("FAIL: Theme choice %d stored %d (saves=%d)\n", target,
+                   videoos_menu_theme, host_config_saves - saves_before_theme);
+            failures++;
+        }
+        const char *shot = target == 1 ? "59c_canon_theme_darkred"
+                         : target == 2 ? "59d_canon_theme_darkblue"
+                                       : "59e_canon_theme_darkgreen";
+        frame(dir, shot, 0, 0);
+        previous_theme = target;
+    }
+    renderer->key(MENU_RENDERER_KEY_SET);          // reopen at Dark Green(3)
+    press_key_n(MENU_RENDERER_KEY_UP, 3);           // back to Orange(0)
+    renderer->key(MENU_RENDERER_KEY_SET);
+    if (videoos_menu_theme != 0 || host_config_saves != saves_before_theme + 4)
+    {
+        printf("FAIL: Theme restore Orange stored %d (saves=%d)\n",
+               videoos_menu_theme, host_config_saves - saves_before_theme);
+        failures++;
+    }
+    frame(dir, "59f_canon_theme_orange_restored", 0, 0);
     renderer->close();
 
     // REC/STBY notify: the stale Red Crossout setting must be visible and
