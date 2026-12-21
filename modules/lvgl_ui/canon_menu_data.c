@@ -225,40 +225,10 @@ const canon_option_t canon_options[CANON_OPTION_COUNT] = {
     { "Square", "1:1", 0 },
     { "Vertical", "9:16", 0 },
     { "Widescreen", "16:9", 0 },
-    /* EOS 6D crop_rec (Levas 2020-06-14 source): option order maps directly
-       to crop.preset, crop.CropReadoutPresetChoice_1_1 / _1_3. */
-    { "OFF", "", 0 },
-    { "1:3 anamorphic", "1x zoom", 0 },
-    { "1:1 pixel readout", "5x zoom", 0 },
-    { "Full-res 2.5fps", "5x zoom", 0 },
-    { "720p 50fps", "720p", 0 },
-
-    { "Custom", "use stock crop_rec menu", 1 },
-    { "3072x1152@25fps", "", 0 },
-    { "2880x1200@25fps", "center AF box", 0 },
-    { "2560x1072@25fps", "", 0 },
-    { "2496x1404@25fps", "unstable - skipped", 1 },
-    { "5120x2160@8.33fps", "", 0 },
-    { "5120x2880@6fps", "", 0 },
-    { "5120x2880@5fps", "", 0 },
-    { "2560x1440@24fps", "", 0 },
-    { "1840x908@48fps", "", 0 },
-    { "2240x1260@30fps", "", 0 },
-    { "1664x640@60fps", "", 0 },
-    { "2560x1072@30fps", "", 0 },
-    { "2880x1200@24fps", "", 0 },
-    { "4096x2304@10fps", "", 0 },
-    { "3072x1728@16fps", "", 0 },
-
-    { "4896/3x2160@24fps", "ML preview only", 0 },
-    { "4896/3x2040@25fps", "ML preview only", 0 },
-    { "5496/3x1960@24fps", "Canon LV works", 0 },
-    { "5496/3x1872@25fps", "Canon LV works", 0 },
-    { "Custom", "use stock crop_rec menu", 1 },
-
 };
 
 const canon_row_t canon_rows[CANON_ROW_COUNT] = {
+
     { "whiteBalance", "White Balance", "Video white balance - Auto, Kelvin or Canon preset.", 0, 0, 7, 0xffff, 1 },
     { "iso", "ISO", "Manual ISO or Auto ISO in movie mode.", 1, 7, 9, 0xffff, 1 },
     { "shutter", "Shutter", "Shutter angle; 180° is the normal movie starting point.", 2, 16, 5, 0xffff, 1 },
@@ -282,9 +252,6 @@ const canon_row_t canon_rows[CANON_ROW_COUNT] = {
     { "aspect", "Aspect ratio", "Locked Open Gate 3:2: native full-width readout. The gray hint shows the resulting raster. Crop in post.", 22, 0, 0, 0xffff, 3 },
     { "fps", "Frame rate", "24p or 30p — native Canon movie-mode frame rates. The open-gate frame stays 3:2.", 24, 119, 2, 0xffff, 1 },
     { "dataFormat", "Data format", "MLV bit depth and compression. 14-bit lossless is the default recommendation.", 23, 113, 6, 0xffff, 1 },
-    { "cropMode", "Crop mode", "Magic Lantern crop_rec readout. 1:1 presets need 5x zoom; 1:3 presets use normal 1x zoom. Close the menu to apply.", 81, 224, 5, 0xffff, 1 },
-    { "crop1x1", "1:1 preset", "5x zoom only. 1:1 pixel readout: no pixel binning or line skipping; a centered ~3x sensor crop. Close the menu, then zoom to x5.", 82, 229, 16, 0xffff, 1 },
-    { "crop1x3", "1:3 anamorphic", "Use normal 1x movie mode. Sensor bins every 3 columns; stretch 3x in post (MLVApp does it automatically). 4896 uses ML preview.", 83, 245, 5, 0xffff, 1 },
     { "preview", "Preview", "Real-time is fast; Framing has correct geometry but is slow.", 25, 122, 4, 0xffff, 1 },
     { "preRecord", "Pre-record", "Keep up to 10 seconds of frames in memory before pressing REC.", 26, 126, 11, 0xffff, 1 },
     { "recTrigger", "Rec trigger", "Start, pause or pre-record with the shutter button.", 27, 137, 4, 0xffff, 1 },
@@ -342,16 +309,16 @@ const canon_page_t canon_pages[CANON_PAGE_COUNT] = {
     { "", 7, 6 },
     { "", 13, 3 },
     { "", 16, 3 },
-    { "", 19, 7 },
-    { "", 26, 3 },
-    { "", 29, 6 },
-    { "", 35, 6 },
-    { "", 41, 3 },
-    { "", 72, 4 },
-    { "", 44, 11 },
-    { "", 55, 7 },
-    { "", 62, 3 },
-    { "", 65, 11 },
+    { "", 19, 4 },
+    { "", 23, 3 },
+    { "", 26, 6 },
+    { "", 32, 6 },
+    { "", 38, 3 },
+    { "", 69, 4 },
+    { "", 41, 11 },
+    { "", 52, 7 },
+    { "", 59, 3 },
+    { "", 62, 11 },
 };
 
 const canon_tab_t canon_tabs[CANON_TAB_COUNT] = {
@@ -446,7 +413,4 @@ const char *const canon_value_initial[CANON_VALUE_COUNT] = {
     "ON",
     "OFF",
     "",
-    "OFF",
-    "2560x1440@24fps",
-    "5496/3x1960@24fps",
 };

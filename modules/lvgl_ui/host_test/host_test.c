@@ -635,18 +635,12 @@ static int host_rec_notify = 1;
 static int host_shutter_finetune = 0;
 static int host_sd_overclock = 1;       /* persisted sd_clock setting: 160 MHz */
 static int host_sd_access_mode = 1;      /* SDR104 */
-static int host_crop_preset = 0;         /* crop.preset: OFF */
-static int host_crop_1x1 = 8;            /* 2560x1440@24fps */
-static int host_crop_1x3 = 2;            /* 5496/3x1960@24fps */
 static int host_config_saves = 0;
 
 int get_config_var(const char *name)
 {
     if (strcmp(name, "sd.sd_overclock") == 0) return host_sd_overclock;
     if (strcmp(name, "sd.sd_access_mode") == 0) return host_sd_access_mode;
-    if (strcmp(name, "crop.preset") == 0) return host_crop_preset;
-    if (strcmp(name, "crop.CropReadoutPresetChoice_1_1") == 0) return host_crop_1x1;
-    if (strcmp(name, "crop.CropReadoutPresetChoice_1_3") == 0) return host_crop_1x3;
     return 0;
 }
 
@@ -660,21 +654,6 @@ int set_config_var(const char *name, int value)
     if (strcmp(name, "sd.sd_access_mode") == 0 && value >= 0 && value <= 1)
     {
         host_sd_access_mode = value;
-        return 1;
-    }
-    if (strcmp(name, "crop.preset") == 0 && value >= 0 && value <= 4)
-    {
-        host_crop_preset = value;
-        return 1;
-    }
-    if (strcmp(name, "crop.CropReadoutPresetChoice_1_1") == 0 && value >= 0 && value <= 15)
-    {
-        host_crop_1x1 = value;
-        return 1;
-    }
-    if (strcmp(name, "crop.CropReadoutPresetChoice_1_3") == 0 && value >= 0 && value <= 4)
-    {
-        host_crop_1x3 = value;
         return 1;
     }
     return 0;
@@ -1397,9 +1376,9 @@ int main(int argc, char **argv)
     // ---- Canon-style video menu: redesigned RAW + Screen guides ----
     // Recording has one merged RAW page; the unwired custom Benchmark rows
     // are gone. The real bench.mo is managed from stock ML's Modules tab.
-    if (canon_tabs[2].page_count != 4 || canon_pages[4].row_count != 7)
+    if (canon_tabs[2].page_count != 4 || canon_pages[4].row_count != 4)
     {
-        printf("FAIL: Recording RAW page should carry RAW + 3 crop rows (7 rows)\n");
+        printf("FAIL: Recording RAW pages were not merged\n");
         failures++;
     }
     for (int i = 0; i < CANON_ROW_COUNT; i++)
@@ -1915,45 +1894,6 @@ int main(int argc, char **argv)
         printf("FAIL: REC/STBY notify REC/STBY stored %d, expected 2\n", host_rec_notify);
         failures++;
     }
-    renderer->close();
-
-    // 6D crop_rec rows: the 1:1 and 1:3 preset choices must write the real
-    // crop_rec config ints (the module's config variables).
-    renderer->open();
-    set_view(m_movie, NULL, 0);
-    canon_focus_row_from_top(0, 4);                 // row 5: Crop mode
-    frame(dir, "63_canon_crop_mode", 0, 0);
-    renderer->key(MENU_RENDERER_KEY_SET);           // OFF, 1:3, 1:1, Full-res, 720p
-    renderer->key(MENU_RENDERER_KEY_DOWN);          // OFF -> 1:3 anamorphic
-    renderer->key(MENU_RENDERER_KEY_DOWN);          // 1:3 -> 1:1 pixel readout
-    frame(dir, "63a_canon_crop_mode_choices", 0, 0);
-    renderer->key(MENU_RENDERER_KEY_SET);
-    if (host_crop_preset != 2)
-    {
-        printf("FAIL: Crop mode 1:1 stored crop.preset=%d, expected 2\n", host_crop_preset);
-        failures++;
-    }
-    renderer->key(MENU_RENDERER_KEY_DOWN);          // -> 1:1 preset row
-    renderer->key(MENU_RENDERER_KEY_SET);           // default cursor on 2560x1440@24fps (8)
-    frame(dir, "63b_canon_1x1_presets", 0, 0);
-    press_key_n(MENU_RENDERER_KEY_UP, 6);           // 8 -> 2, 2880x1200@25fps
-    renderer->key(MENU_RENDERER_KEY_SET);
-    if (host_crop_1x1 != 2)
-    {
-        printf("FAIL: 1:1 preset stored index %d, expected 2\n", host_crop_1x1);
-        failures++;
-    }
-    renderer->key(MENU_RENDERER_KEY_DOWN);          // -> 1:3 preset row
-    renderer->key(MENU_RENDERER_KEY_SET);           // default cursor on 5496/3x1960@24fps (2)
-    renderer->key(MENU_RENDERER_KEY_DOWN);          // -> 3, 5496/3x1872@25fps
-    frame(dir, "63c_canon_1x3_presets", 0, 0);
-    renderer->key(MENU_RENDERER_KEY_SET);
-    if (host_crop_1x3 != 3)
-    {
-        printf("FAIL: 1:3 preset stored index %d, expected 3\n", host_crop_1x3);
-        failures++;
-    }
-    frame(dir, "63d_canon_crop_settings", 0, 0);
     renderer->close();
 
     // close() appends one stats line per menu session

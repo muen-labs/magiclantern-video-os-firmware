@@ -5,7 +5,15 @@ booted and ran the LVGL menu on a physical EOS 6D (`ML/LOGS/LVGL_UI.LOG` has
 five rendered sessions, `l8 unhandled 0, unused draws 0, overdrawn 0`).
 Revision 2 below fixes the first on-camera feedback: the meters were not
 right and the touch-only close X could not be reached with the 6D buttons.
-Those two changes compile and pass the host test; **camera retest pending**.
+Those two changes compile and pass the host test.
+
+Revision 3 imported Levas's 2020 6D 1:1/1:3 `crop_rec` presets and added three
+Crop rows to Recording page 1. After the on-camera feedback that crop modes
+could preview but the baseline was wanted back, **Revision 4 removes the
+Crop rows and the 6D crop_rec import again, and the card is restored to the
+3:2 Open Gate (3x3 binning) 1824x1216, 24p, 14-bit-lossless baseline**. The
+r3 implementation remains in git history (`7fd076da6`); it is not in the
+current binary/package.
 
 Branch: `video-os-6d`, forked from `video-os-canon-menu` at `481e7a3a2`.
 The 6D is Magic Lantern platform `6D.116` (DIGIC 5+, 720 × 480 main LCD,
@@ -128,7 +136,7 @@ The host test now covers both menus: Up focuses close, SET closes, and
 Back restores the list. It passes for the default 70D build and
 `HOST_6D=1`; see `previews/` in the r2 deliverable for the two focus frames.
 
-## Revision 3 — EOS 6D crop readout presets (1:1 and 1:3)
+## Revision 3 — EOS 6D crop readout presets (1:1 and 1:3) — reverted in r4
 
 **Research result.** The current mainline `crop_rec` source in this tree only
 exposes the basic 6D option (`OFF`, `3x3 720p`); it has no 6D 1:1 or 1:3
@@ -194,3 +202,30 @@ The crop presets are new to this Video OS port and **not yet validated on
 the 6D by us**. The host test exercises the menu rows/config writes; it cannot
 test sensor readout. Remember after a change: turn Global Draw/ML preview on
 as required, leave the menu, switch zoom mode, and test a short clip first.
+
+
+## Revision 4 — revert to the 3:2 Open Gate (3x3) baseline
+
+Requested after the r3 camera trial: remove the crop readout rows and set the
+camera back to 3:2 3x3. The current source and card are therefore based on
+r2 again:
+
+- `modules/crop_rec/crop_rec.c` is back to the pre-r3 mainline file (6D basic
+  `OFF` / `3x3 720p` only). The Levas import is in git commit `7fd076da6` if
+  it is ever wanted; the r4 commit reverts the code only.
+- `modules/lvgl_ui/canon_menu*.c/.h` and the host test are back to r2: the
+  Recording page 1 has the original four rows (RAW video, Aspect ratio,
+  Frame rate, Data format). No Crop mode / 1:1 / 1:3 rows appear.
+- `ML/SETTINGS/crop_rec.en` and `crop_rec.cfg` are removed from the card;
+  the pre-r3 `crop_rec.mo` (mainline basic) is restored.
+- `ML/SETTINGS/mlv_lite.cfg` is reset to the r1/r2 3:2 3x3 Open Gate baseline:
+  `raw.video.enabled=1`, `raw.aspect.ratio=12`, `raw.preview=1`,
+  `raw.output_format=3` (14-bit lossless), `raw.res_x_fine` 0/absent.
+  With 6D 1080p this is the normal 3x3 readout at **1824 x 1216** (3:2).
+- The camera-saved `fps.override = 1` in `magic.cfg` (set during crop
+  testing) is set back to 0 so the normal 24p/30p movie timing is restored.
+  Other user settings, `sd_clock.cfg` (160 MHz), menus, logs and ROM dumps
+  are left in place.
+- The r2 D-pad close buttons and stock white HUD meters remain. r4 binary
+  is rebuilt from the reverted source; host tests pass in 70D and HOST_6D
+  modes (and the old e2e crop-row tests are gone with the code).

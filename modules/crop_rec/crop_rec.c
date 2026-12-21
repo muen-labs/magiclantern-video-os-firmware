@@ -1,14 +1,3 @@
-/*
- * EOS 6D crop_rec port — based on Levas's "crop_rec_4k_mlv_snd_Levas6D"
- * source snapshot shared in the Magic Lantern forum thread 25782
- * (Google Drive source file 1DXL5ExJHjRhXqicMNXEcZ2GAv4ejrcEq, 2020-06-14).
- * It adds the 6D 1:1 / 1:3 readout preset tables and 6D ENGIO timer hooks
- * on top of the crop_rec_4k branch.  Kept under ML's GPL-2.0 licence.
- * The pragma only relaxes -Wswitch for this imported upstream file, whose
- * camera tables intentionally do not enumerate every preset value.
- */
-#pragma GCC diagnostic ignored "-Wswitch"
-
 #include <dryos.h>
 #include <module.h>
 #include <config.h>
@@ -22,11 +11,6 @@
 #include <raw.h>
 #include <fps.h>
 #include <shoot.h>
-#include <lens.h>
-
-extern WEAK_FUNC(ret_0) unsigned int is_crop_hack_supported();
-extern WEAK_FUNC(ret_0) unsigned int movie_crop_hack_enable();
-extern WEAK_FUNC(ret_0) unsigned int movie_crop_hack_disable();
 
 #undef CROP_DEBUG
 
@@ -36,52 +20,16 @@ extern WEAK_FUNC(ret_0) unsigned int movie_crop_hack_disable();
 #define dbg_printf(fmt,...) {}
 #endif
 
-static int is_digic4 = 0;
-static int is_digic5 = 0;
 static int is_5D3 = 0;
 static int is_6D = 0;
-static int is_700D = 0;
-static int is_650D = 0;
-static int is_100D = 0;
 static int is_EOSM = 0;
 static int is_basic = 0;
 
 static CONFIG_INT("crop.preset", crop_preset_index, 0);
 static CONFIG_INT("crop.shutter_range", shutter_range, 0);
-static CONFIG_INT("crop.bitdepth", bitdepth, 0);
-static CONFIG_INT("crop.ratios", ratios, 2);
-static CONFIG_INT("crop.x3crop", x3crop, 0);
-static CONFIG_INT("crop.set_25fps", set_25fps, 0);
-static CONFIG_INT("crop.HDR_iso_a", HDR_iso_a, 0);
-static CONFIG_INT("crop.HDR_iso_b", HDR_iso_b, 0);
-
-
-static CONFIG_INT("crop.CropReadoutPresetChoice_1_1", CropReadoutPresetChoice_1_1, 8);
-static CONFIG_INT("crop.Horizontal_Res_1_1", Horizontal_Res_1_1, 1920);
-static CONFIG_INT("crop.Vertical_Res_1_1", Vertical_Res_1_1, 1080);
-static CONFIG_INT("crop.SafetyMargin_1_1", SafetyMargin_1_1, 64);
-static CONFIG_INT("crop.Head_3_timer_offset_1_1", Head_3_timer_offset_1_1, 0);
-static CONFIG_INT("crop.Head_4_timer_offset_1_1", Head_4_timer_offset_1_1, 0);
-
-static CONFIG_INT("crop.CropReadoutPresetChoice_1_3", CropReadoutPresetChoice_1_3, 2);
-static CONFIG_INT("crop.Horizontal_Res_1_3", Horizontal_Res_1_3, 4944);
-static CONFIG_INT("crop.Vertical_Res_1_3", Vertical_Res_1_3, 2160);
-static CONFIG_INT("crop.SafetyMargin_1_3", SafetyMargin_1_3, 28);
-static CONFIG_INT("crop.Head_3_timer_offset_1_3", Head_3_timer_offset_1_3, -10);
-static CONFIG_INT("crop.Head_4_timer_offset_1_3", Head_4_timer_offset_1_3, -9);
-
-
-
-
-//static int32_t  Horizontal_Res_1_1 = 1920;
-//static int32_t  Vertical_Res_1_1 = 1080;
-//static int32_t  SafetyMargin_1_1 = 64;
-//static int32_t  Head_3_timer_offset_1_1= 0;
-//static int32_t  Head_4_timer_offset = 0;
 
 enum crop_preset {
     CROP_PRESET_OFF = 0,
-    CROP_PRESET_OFF_eosm = 0,
     CROP_PRESET_3X,
     CROP_PRESET_3X_TALL,
     CROP_PRESET_3K,
@@ -90,76 +38,10 @@ enum crop_preset {
     CROP_PRESET_FULLRES_LV,
     CROP_PRESET_3x3_1X,
     CROP_PRESET_3x3_1X_48p,
+    CROP_PRESET_1x3,
     CROP_PRESET_3x1,
     CROP_PRESET_40_FPS,
     CROP_PRESET_CENTER_Z,
-    CROP_PRESET_mv1080_mv720p,
-    CROP_PRESET_1x3,
-    CROP_PRESET_1x3_17fps,
-    CROP_PRESET_mv1080p_mv720p_100D,
-    CROP_PRESET_3x3_1X_100D,
-    CROP_PRESET_1080K_100D,
-    CROP_PRESET_2K_100D,
-    CROP_PRESET_3K_100D,
-    CROP_PRESET_4K_100D,
-    CROP_PRESET_3xcropmode_100D,
-    CROP_PRESET_anamorphic_rewired_100D,
-    CROP_PRESET_4K_3x1_100D,
-    CROP_PRESET_5K_3x1_100D,
-    CROP_PRESET_3x3_mv1080_EOSM,
-    CROP_PRESET_mcm_mv1080_EOSM,
-    CROP_PRESET_3x3_mv1080_48fps_EOSM,
-    CROP_PRESET_3x1_mv720_50fps_EOSM,
-    CROP_PRESET_CENTER_Z_EOSM,
-    CROP_PRESET_3x3_1X_EOSM,
-    CROP_PRESET_2K_EOSM,
-    CROP_PRESET_3K_EOSM,
-    CROP_PRESET_4K_EOSM,
-    CROP_PRESET_4K_3x1_EOSM,
-    CROP_PRESET_5K_3x1_EOSM,
-    CROP_PRESET_4K_5x1_EOSM,
-    CROP_PRESET_anamorphic_rewired_EOSM,
-    CROP_PRESET_anamorphic_EOSM,
-    CROP_PRESET_2520_1418_700D,
-    CROP_PRESET_3K_700D,
-    CROP_PRESET_3540_700D,
-    CROP_PRESET_UHD_700D,
-    CROP_PRESET_4K_700D,
-    CROP_PRESET_FULLRES_LV_700D,
-    CROP_PRESET_CENTER_Z_700D,
-    CROP_PRESET_3x3_mv1080_700D,
-    CROP_PRESET_3x3_mv1080_48fps_700D,
-    CROP_PRESET_anamorphic_700D,
-    CROP_PRESET_2520_1418_650D,
-    CROP_PRESET_3K_650D,
-    CROP_PRESET_3540_650D,
-    CROP_PRESET_UHD_650D,
-    CROP_PRESET_4K_650D,
-    CROP_PRESET_FULLRES_LV_650D,
-    CROP_PRESET_CENTER_Z_650D,
-    CROP_PRESET_3x3_mv1080_650D,
-    CROP_PRESET_3x3_mv1080_48fps_650D,
-    CROP_PRESET_anamorphic_650D,
-    CROP_PRESET_HD_6D,
-    CROP_PRESET_HD100_6D,
-    CROP_PRESET_HD75_6D,
-    CROP_PRESET_HD50_6D,
-    CROP_PRESET_2K_6D,
-    CROP_PRESET_1_3_pixel_readout_crop_presets_6d,
-    CROP_PRESET_1_on_1_pixel_readout_crop_presets_6D,
-    CROP_PRESET_2560x1440_6D,
-    CROP_PRESET_3072x1728_6D,
-    CROP_PRESET_3840x2160_6D,
-    CROP_PRESET_5120x2880_6D,
-    CROP_PRESET_1832x1030_6D,
-    CROP_PRESET_4K_6D,
-    CROP_PRESET_FullRes_6D,
-    CROP_PRESET_1x3_6D,
-    CROP_PRESET_1x3_24FPS_6D,
-    CROP_PRESET_5K_6D,
-    CROP_PRESET_HD2_6D,
-    CROP_PRESET_3x3_1X_6D,
-    CROP_PRESET_3x3_1X_48p_6D,
     NUM_CROP_PRESETS
 };
 
@@ -177,18 +59,15 @@ static enum crop_preset * crop_presets = 0;
 /* menu choices for 5D3 */
 static enum crop_preset crop_presets_5d3[] = {
     CROP_PRESET_OFF,
-    CROP_PRESET_1x3,
-    CROP_PRESET_3K,
-    CROP_PRESET_3x3_1X_48p,
     CROP_PRESET_3X,
-    CROP_PRESET_CENTER_Z,
+    CROP_PRESET_3X_TALL,
     CROP_PRESET_3x3_1X,
+    CROP_PRESET_3x3_1X_48p,
+    CROP_PRESET_3K,
     CROP_PRESET_UHD,
     CROP_PRESET_4K_HFPS,
+    CROP_PRESET_CENTER_Z,
     CROP_PRESET_FULLRES_LV,
-    CROP_PRESET_mv1080_mv720p,
-    CROP_PRESET_1x3_17fps,
-  //CROP_PRESET_3X_TALL,
   //CROP_PRESET_1x3,
   //CROP_PRESET_3x1,
   //CROP_PRESET_40_FPS,
@@ -196,18 +75,15 @@ static enum crop_preset crop_presets_5d3[] = {
 
 static const char * crop_choices_5d3[] = {
     "OFF",
-    "anamorphic",
-    "3K 1:1",
-    "1080p45/1080p48 3x3",
     "1920 1:1",
-    "3.5K 1:1 centered x5",
+    "1920 1:1 tall",
     "1920 50/60 3x3",
+    "1080p45/1040p48 3x3",
+    "3K 1:1",
     "UHD 1:1",
     "4K 1:1 half-fps",
+    "3.5K 1:1 centered x5",
     "Full-res LiveView",
-    "mv1080p_mv720p",
-    "1x3_17fps_1920x3240",
-  //"1920 1:1 tall",
   //"1x3 binning",
   //"3x1 binning",      /* doesn't work well */
   //"40 fps",
@@ -218,281 +94,18 @@ static const char crop_choices_help_5d3[] =
 
 static const char crop_choices_help2_5d3[] =
     "\n"
-    "1x3 binning anamorphic\n"
-    "1:1 3K crop (3072x1920 @ 24p, square raw pixels, preview broken)\n"
-    "1920x1080 @ 45p, 1920x1080 @ 48p, 3x3 binning (50/60 FPS in Canon menu)\n"
     "1:1 sensor readout (square raw pixels, 3x crop, good preview in 1080p)\n"
-    "1:1 readout in x5 zoom mode (centered raw, high res, cropped preview)\n"
+    "1:1 crop, higher vertical resolution (1920x1920 @ 24p, cropped preview)\n"
     "1920x960 @ 50p, 1920x800 @ 60p (3x3 binning, cropped preview)\n"
+    "1920x1080 @ 45p, 1920x1040 @ 48p, 3x3 binning (50/60 FPS in Canon menu)\n"
+    "1:1 3K crop (3072x1920 @ 24p, square raw pixels, preview broken)\n"
     "1:1 4K UHD crop (3840x1600 @ 24p, square raw pixels, preview broken)\n"
     "1:1 4K crop (4096x3072 @ 12.5 fps, half frame rate, preview broken)\n"
+    "1:1 readout in x5 zoom mode (centered raw, high res, cropped preview)\n"
     "Full resolution LiveView (5796x3870 @ 7.4 fps, 5784x3864, preview broken)\n"
-    "mv1080_mv720p clean"
-    "1x3_17fps binning: read all lines, bin every 3 columns (extreme anamorphic)\n"
     "1x3 binning: read all lines, bin every 3 columns (extreme anamorphic)\n"
-    "1:1 crop, higher vertical resolution (1920x1920 @ 24p, cropped preview)\n"
-  //"3x1 binning: bin every 3 lines, read all columns (extreme anamorphic)\n"
+    "3x1 binning: bin every 3 lines, read all columns (extreme anamorphic)\n"
     "FPS override test\n";
-
-	/* menu choices for 100D */
-static enum crop_preset crop_presets_100d[] = {
-    CROP_PRESET_OFF,
-    CROP_PRESET_2K_100D,
-    CROP_PRESET_3K_100D,
-    CROP_PRESET_4K_3x1_100D,
-    CROP_PRESET_5K_3x1_100D,
-    CROP_PRESET_4K_100D,
-    CROP_PRESET_1080K_100D,
-    CROP_PRESET_mv1080p_mv720p_100D,
-    CROP_PRESET_3x3_1X_100D,
-    CROP_PRESET_3xcropmode_100D,
-    CROP_PRESET_anamorphic_rewired_100D,
-};
-
-static const char * crop_choices_100d[] = {
-    "OFF",
-    "2.5K 2520x1418",
-    "3K 3000x1432", 
-    "4K 3x1 24fps",
-    "5K 3x1 24fps",
-    "4K 4056x2552",
-    "2K 2520x1080p",
-    "mv1080p_mv720p mode",
-    "3x3 720p",
-    "3x crop mode",
-    "anamorphic rewired",
-};
-
-static const char crop_choices_help_100d[] =
-    "Refresh regs if needed by open and exit ML menu...";
-static const char crop_choices_help2_100d[] =
-    "\n"
-    "1:1 2.5K x5crop, real time preview\n"
-    "1:1 3K x5crop, framing preview\n"
-    "3:1 4K x5 crop, framing preview\n"
-    "3:1 5K x5 crop, framing preview\n"
-    "1:1 4K x5 crop, framing preview\n"
-    "2K x5 crop, framing preview\n"
-    "regular mv1080p mode\n"
-    "3x3 binning in 720p\n"
-    "1:1 Movie crop mode\n"
-    "1x3 binning modes(anamorphic) rewired\n";
-
-	/* menu choices for EOSM */
-static enum crop_preset crop_presets_eosm[] = {
-    CROP_PRESET_OFF_eosm,
-    CROP_PRESET_CENTER_Z_EOSM,
-    CROP_PRESET_2K_EOSM,
-    CROP_PRESET_3K_EOSM,
-    CROP_PRESET_4K_EOSM,
-   // CROP_PRESET_4K_3x1_EOSM,
-   // CROP_PRESET_5K_3x1_EOSM,
-    CROP_PRESET_3x3_mv1080_EOSM,
-    CROP_PRESET_mcm_mv1080_EOSM,
-    CROP_PRESET_3x3_mv1080_48fps_EOSM,
-    CROP_PRESET_3x1_mv720_50fps_EOSM,
-    CROP_PRESET_anamorphic_rewired_EOSM,
-    CROP_PRESET_anamorphic_EOSM,
-   // CROP_PRESET_4K_5x1_EOSM,
-   // CROP_PRESET_3x3_1X_EOSM,
-};
-
-static const char * crop_choices_eosm[] = {
-    "OFF",
-    "2.5K 1:1 centered",
-    "2.5K 2520x1418",
-    "3K 3032x1436",
-    "4K 4038x2558",
-   // "4K 3x1 24fps",
-   // "5K 3x1 24fps",
-    "mv1080p 1736x1158",
-    "mv1080p MCM rewire",
-    "mv1080p 1736x976 46/48fps",
-    "mv720p 1736x694 50fps", 
-    "4K anamorphic rewired",
-    "5K anamorphic",
-   // "4K 5x1 24fps",
-   // "3x3 720p",
-};
-
-static const char crop_choices_help_eosm[] =
-    "Refresh regs if needed by open and exit ML menu...";
-
-static const char crop_choices_help2_eosm[] =
-    "\n"
-    "1:1 x5 zoom mode(centered raw, cropped preview)\n"
-    "1:1 2K x5crop, real time preview\n"
-    "1:1 3K x5crop, framing preview\n"
-    "1:1 4K x5crop, framing preview\n"
-   // "3:1 4K x5crop, framing preview\n"
-   // "3:1 5K x5crop, framing preview\n"
-    "mv1080p bypass mv720p idle mode\n"
-    "Enable Movie crop mode and push canon MENU button and back\n"
-    "mv1080p 46/48 fps\n"
-    "mv720p 50fps 16:9\n"
-    "1x3 binning modes(anamorphic) rewired 2.35:1\n"
-    "1x3 binning modes(anamorphic)\n";
-   // "5:1 4K crop squeeze, preview broken\n"
-   // "3x3 binning in 720p (square pixels in RAW, vertical crop)\n"
-
-
-	/* menu choices for 700D */
-static enum crop_preset crop_presets_700d[] = {
-    CROP_PRESET_OFF,
-    CROP_PRESET_2520_1418_700D,
-    CROP_PRESET_3K_700D,
-   // CROP_PRESET_3540_700D,
-   // CROP_PRESET_UHD_700D,
-    CROP_PRESET_4K_700D,
-    CROP_PRESET_FULLRES_LV_700D,
-    CROP_PRESET_CENTER_Z_700D,
-   // CROP_PRESET_3x3_mv1080_700D,
-    CROP_PRESET_3x3_mv1080_48fps_700D,
-    CROP_PRESET_anamorphic_700D,
-};
-
-static const char * crop_choices_700d[] = {
-    "OFF",
-    "2.5K",
-    "3K",
-    // "3.5K 1:1",
-    // "UHD 1:1 half-fps",
-    "4K",
-    "Full-res LiveView",
-    "2.5K 1:1 centered x5",
-    // "mv1080",
-    "mv1080p 1736x976 46/48fps",
-    "5K anamorphic",
-};
-
-static const char crop_choices_help_700d[] =
-    "Change 1080p and 720p movie modes into crop modes (select one)";
-
-static const char crop_choices_help2_700d[] =
-    "\n"
-    "1:1 2K x5crop, real time preview\n"
-    "1:1 3K x5crop, framing preview\n"
-   // "1:1 3.5K crop (3540x1080 @ 22p, square raw pixels, preview broken)\n"
-   // "1:1 4K UHD (3840x2160 @ 12 fps, half frame rate, preview broken)\n"
-    "1:1 4K x5crop, framing preview\n"
-    "Full resolution LiveView (preview broken)\n"
-    "1:1 readout in x5 zoom mode (centered raw, high res, cropped preview)\n"
-   // "mv1080(liveview stretched) \n"
-    "mv1080p 46/48 fps\n"
-    "1x3 binning modes(anamorphic)\n";
-
-
-	/* menu choices for 650D */
-static enum crop_preset crop_presets_650d[] = {
-    CROP_PRESET_OFF,
-    CROP_PRESET_2520_1418_650D,
-    CROP_PRESET_3K_650D,
-   // CROP_PRESET_3540_650D,
-   // CROP_PRESET_UHD_650D,
-    CROP_PRESET_4K_650D,
-    CROP_PRESET_FULLRES_LV_650D,
-    CROP_PRESET_CENTER_Z_650D,
-   // CROP_PRESET_3x3_mv1080_650D,
-    CROP_PRESET_3x3_mv1080_48fps_650D,
-    CROP_PRESET_anamorphic_650D,
-};
-
-static const char * crop_choices_650d[] = {
-    "OFF",
-    "2.5K",
-    "3K",
-    // "3.5K 1:1",
-    // "UHD 1:1 half-fps",
-    "4K",
-    "Full-res LiveView",
-    "2.5K 1:1 centered x5",
-    // "mv1080",
-    "mv1080p 1736x976 46/48fps",
-    "5K anamorphic",
-};
-
-static const char crop_choices_help_650d[] =
-    "Change 1080p and 720p movie modes into crop modes (select one)";
-
-static const char crop_choices_help2_650d[] =
-    "\n"
-    "1:1 2K x5crop, real time preview\n"
-    "1:1 3K x5crop, framing preview\n"
-   // "1:1 3.5K crop (3540x1080 @ 22p, square raw pixels, preview broken)\n"
-   // "1:1 4K UHD (3840x2160 @ 12 fps, half frame rate, preview broken)\n"
-    "1:1 4K x5crop, framing preview\n"
-    "Full resolution LiveView (preview broken)\n"
-    "1:1 readout in x5 zoom mode (centered raw, high res, cropped preview)\n"
-   // "mv1080(liveview stretched) \n"
-    "mv1080p 46/48 fps\n"
-    "1x3 binning modes(anamorphic)\n";
-
-	/* menu choices for 6D */
-static enum crop_preset crop_presets_6d[] = {
-    CROP_PRESET_OFF,   // build starts automatically in preset 6, the first time, so  )
-  //    CROP_PRESET_HD2_6D,
-  //    CROP_PRESET_2K_6D,
-      CROP_PRESET_1_3_pixel_readout_crop_presets_6d,
-//    CROP_PRESET_HD100_6D, //disabled this one, little unstable hit or miss if camera locks and error 70 pops up
-//    CROP_PRESET_HD75_6D,
-//    CROP_PRESET_4K_6D,
-//    CROP_PRESET_5K_6D,
-    CROP_PRESET_1_on_1_pixel_readout_crop_presets_6D,
-  //    CROP_PRESET_2560x1440_6D,
-  //    CROP_PRESET_3072x1728_6D,
-  //    CROP_PRESET_3840x2160_6D,
-  //    CROP_PRESET_5120x2880_6D,
-    CROP_PRESET_FullRes_6D,
-  //    CROP_PRESET_1x3_6D,
-  //  CROP_PRESET_1x3_24FPS_6D,
-//    CROP_PRESET_1832x1030_6D,
-    CROP_PRESET_HD50_6D,
-
-};
-
-static const char * crop_choices_6d[] = {
-    "OFF",
-//    "2488x1400 25fps for 5x zoom mode",
-//    "2688x1288 25fps for 5x zoom mode",
-    "1:3 pixel readout crop presets",
-//    "1688x392 100fps for 720p mode",
-//    "1688x560 75fps for 720p mode", //disabled this one, interface reacts really slow, more proof of concept, far from pefect
-//    "5120x610 25fps for nonzoom mode",
-    "1:1 pixel readout crop presets",
-//    "2560x1440 24fps for 5x zoom mode",
-//    "3072x1728 16fps for 5x zoom mode",
-//    "3840x2160 10fps for 5x zoom mode",
-//    "5120x2880 6fps for 5x zoom mode",
-    "5464x3072 2.5fps for 5x zoom mode",
-//    "(1616x3)x2048 25fps for 5x zoom mode",
-//    "(1640x3)x2156 24fps for 5x zoom mode",
-//    "3x3 1832x1030-disabled",
-    "1824x818 50fps for 720p mode"
-
-};
-
-static const char crop_choices_help_6d[] =
-    "Change 1080p and 720p movie modes into crop modes (select one)";
-
-static const char crop_choices_help2_6d[] =
-    "off\n"
-//    "USE IN 5x ZOOM MODE WITH LIVEVIEW\n"
-//    "USE IN 5x ZOOM MODE WITH LIVEVIEW\n"
-    "USE IN NON ZOOM MODE\n"
-//    "DONE IN 3x3 MODE NO VERTICAL UNSTRETCH NEEDED\n"
-//    "DONE IN 3x3 MODE NO VERTICAL UNSTRETCH NEEDED\n"
-//    "Max Iso and Gain\n"
-    "USE IN 5x ZOOM MODE ONLY ML PREVIEW\n" 
-//    "USE IN 5x ZOOM MODE ONLY ML PREVIEW\n"
-//    "USE IN 5x ZOOM MODE ONLY ML PREVIEW\n"
-//    "USE IN 5x ZOOM MODE ONLY ML PREVIEW\n"
-//    "USE IN 5x ZOOM MODE ONLY ML PREVIEW\n"
-    "USE IN 5x ZOOM MODE ONLY ML PREVIEW\n"
-//    "Unstretch to 4848x2048 in MLVapp\n"
-//    "Unstretch to 4920x2156 in MLVapp\n"
-//    "FullVisibleSensor\n"
-    "DONE IN 3x3 MODE NO VERTICAL UNSTRETCH NEEDED\n"
-;
 
 /* menu choices for cameras that only have the basic 3x3 crop_rec option */
 static enum crop_preset crop_presets_basic[] = {
@@ -519,12 +132,6 @@ static uint32_t ADTG_WRITE      = 0;
 static uint32_t MEM_ADTG_WRITE  = 0;
 static uint32_t ENGIO_WRITE     = 0;
 static uint32_t MEM_ENGIO_WRITE = 0;
-
-/* from SENSOR_TIMING_TABLE (fps-engio.c) or FPS override submenu */
-static int fps_main_clock = 0;
-static int default_timerA[11]; /* 1080p  1080p  1080p   720p   720p   zoom   crop   crop   crop   crop   crop */
-static int default_timerB[11]; /*   24p    25p    30p    50p    60p     x5    24p    25p    30p    50p    60p */
-static int default_fps_1k[11] = { 23976, 25000, 29970, 50000, 59940, 29970, 23976, 25000, 29970, 50000, 59940 };
 
 /* video modes */
 /* note: zoom mode is identified by checking registers directly */
@@ -554,17 +161,11 @@ static int is_supported_mode()
 {
     if (!lv) return 0;
 
-/* no more crashes when selecing photo mode */
-    if (!is_movie_mode()) return 0;
-
     switch (crop_preset)
     {
         /* note: zoom check is also covered by check_cmos_vidmode */
         /* (we need to apply CMOS settings before PROP_LV_DISPSIZE fires) */
         case CROP_PRESET_CENTER_Z:
-		case CROP_PRESET_CENTER_Z_700D:
-		case CROP_PRESET_CENTER_Z_650D:
-		case CROP_PRESET_CENTER_Z_EOSM:
             return 1;
 
         default:
@@ -573,54 +174,12 @@ static int is_supported_mode()
 }
 
 static int32_t  target_yres = 0;
-// static int32_t  delta_adtg0 = 0;
-// static int32_t  delta_adtg1 = 0;
+static int32_t  delta_adtg0 = 0;
+static int32_t  delta_adtg1 = 0;
 static int32_t  delta_head3 = 0;
 static int32_t  delta_head4 = 0;
-static int32_t  delta_Levas1 = 0;
-static int32_t  delta_Levas2 = 0;
-
-static int32_t  VerticalPositionCenter = 0x0;
-static int32_t  SelectableResolutionFix = 0;
-
-static int32_t  reg_713c = 0;
-static int32_t  reg_7150 = 0;
-static int32_t  reg_6014 = 0;
-static int32_t  reg_6008 = 0;
-static int32_t  reg_800c = 0;
-static int32_t  reg_8000 = 0;
-static int32_t  reg_8183 = 0;
-static int32_t  reg_8184 = 0;
-static int32_t  reg_timing1 = 0;
-static int32_t  reg_timing2 = 0;
-static int32_t  reg_timing3 = 0;
-static int32_t  reg_timing4 = 0;
-static int32_t  reg_timing5 = 0;
-static int32_t  reg_timing6 = 0;
-static int32_t  reg_6824 = 0;
-static int32_t  reg_6800_height = 0;
-static int32_t  reg_6800_width = 0;
-static int32_t  reg_6804_height = 0;
-static int32_t  reg_6804_width = 0;
-static int32_t  reg_83d4 = 0;
-static int32_t  reg_83dc = 0;
 static uint32_t cmos1_lo = 0, cmos1_hi = 0;
-static uint32_t cmos0 = 0;
-//static uint32_t cmos1 = 0;
 static uint32_t cmos2 = 0;
-static uint32_t cmos3 = 0;
-static uint32_t cmos4 = 0;
-static uint32_t cmos5 = 0;
-static uint32_t cmos6 = 0;
-static uint32_t cmos7 = 0;
-static uint32_t cmos8 = 0;
-static uint32_t cmos9 = 0;
-static int32_t  reg_skip_left = 0;
-static int32_t  reg_skip_right = 0;
-static int32_t  reg_skip_top = 0;
-static int32_t  reg_skip_bottom = 0;
-static int32_t  reg_bl = 0;
-static int32_t  reg_gain = 0;
 
 /* helper to allow indexing various properties of Canon's video modes */
 static inline int get_video_mode_index()
@@ -630,33 +189,6 @@ static inline int get_video_mode_index()
         return 5;
     }
 
-    if (!is_movie_mode())
-    {
-        /* FIXME: some cameras may use 50p or 60p */
-        return 2;
-    }
-
-    if (is_EOSM)
-    {
-        if (lv_dispsize == 1 && !RECORDING_H264)
-        {
-            /* EOS M stays in 720p30 during standby (same timer values as with 1080p30) */
-            return 2;
-        }
-    }
-
-    if (video_mode_crop)
-    {
-        /* some cameras may have various crop modes, hopefully at most one per FPS */
-        return
-            (video_mode_fps == 24) ?  6 :
-            (video_mode_fps == 25) ?  7 :
-            (video_mode_fps == 30) ?  8 :
-            (video_mode_fps == 50) ?  9 :
-         /* (video_mode_fps == 60) */ 10 ;
-    }
-
-    /* regular video modes */
     return
         (video_mode_fps == 24) ?  0 :
         (video_mode_fps == 25) ?  1 :
@@ -675,51 +207,8 @@ static inline void FAST calc_skip_offsets(int * p_skip_left, int * p_skip_right,
     int skip_top        = 28;
     int skip_bottom     = 0;
 
-    if (is_EOSM || is_700D || is_650D)
-    {
-    skip_left       = 72;
-    skip_right      = 0;
-    skip_top        = 30; 
-    skip_bottom     = 0; 
-    }
-
-    if (is_100D)
-    {
-    skip_left       = 72;
-    skip_right      = 0;
-    skip_top        = 30;
-    skip_bottom     = 0;
-    }
-
-    if (is_6D)
-    {
-    skip_left       = 80;
-    skip_right      = 0;
-    skip_top        = 28;
-    skip_bottom     = 0;
-    }
-
     switch (crop_preset)
     {
-
-        case CROP_PRESET_1832x1030_6D:
-        {
-        skip_left       = 80;
-        skip_right      = 8;
-        skip_top        = 28;
-        skip_bottom     = 0;
-        }
-        break;
-        
-        case CROP_PRESET_1_on_1_pixel_readout_crop_presets_6D:
-        {
-        skip_left       = 80;
-        skip_right      = 0;
-        skip_top        = 28;
-        skip_bottom     = 0;
-        }
-        break;
-        
         case CROP_PRESET_FULLRES_LV:
             /* photo mode values */
             skip_left       = 138;
@@ -739,246 +228,21 @@ static inline void FAST calc_skip_offsets(int * p_skip_left, int * p_skip_right,
 
         case CROP_PRESET_3X:
         case CROP_PRESET_1x3:
-        case CROP_PRESET_1x3_17fps:
             skip_top        = 60;
             break;
 
         case CROP_PRESET_3x3_1X:
-        case CROP_PRESET_3x3_1X_100D:
         case CROP_PRESET_3x3_1X_48p:
             if (is_720p()) skip_top = 0;
             break;
-
-	case CROP_PRESET_CENTER_Z_EOSM:
-    	/* set ratio preset */
-    	skip_left       = 72;
-    	skip_right      = 0;
-    	skip_top        = 28;
-    	skip_bottom     = 0;
-    	if (ratios == 0x1)
-    	{
-    	skip_left       = 72;
-    	skip_right      = 0;
-    	skip_top        = 28;
-    	skip_bottom     = 8;
-    	}
-    	if (ratios == 0x2)
-    	{
-    	skip_left       = 332;
-    	skip_right      = 330;
-    	skip_top        = 28;
-    	skip_bottom     = 0;
-    	}
-        break;
-
-	case CROP_PRESET_2K_EOSM:
-    	/* set ratio preset */
-    	skip_left       = 72;
-    	skip_right      = 0;
-    	skip_top        = 28;
-    	skip_bottom     = 0;
-    	if (ratios == 0x2)
-    	{
-    	skip_left       = 234;
-    	skip_right      = 160;
-    	skip_top        = 28;
-    	skip_bottom     = 184;
-    	}
-        break;
-
-	case CROP_PRESET_4K_EOSM:
-    	skip_left       = 72;
-    	skip_right      = 0;
-    	skip_top        = 30;
-    	skip_bottom     = 0;
-        break;
-
-	case CROP_PRESET_3K_EOSM:
-    	skip_left       = 72;
-    	skip_right      = 0;
-    	skip_top        = 28;
-    	skip_bottom     = 0;
-        break;
-
-	case CROP_PRESET_3x3_mv1080_EOSM:
-    	/* set ratio preset */
-    	if (ratios == 0x1)
-    	{
-      	skip_bottom = 420;
-        skip_left = 72;
-    	}
-    	if (ratios == 0x2)
-    	{
-      	skip_bottom = 182;
-    	}
-        break;
-
-	case CROP_PRESET_mcm_mv1080_EOSM:
-    	if (ratios == 0x0 && x3crop == 0x0)
-    	{
-        skip_right = 60;
-    	skip_bottom = 2;
-    	}
-    	if (ratios == 0x0 && x3crop == 0x1)
-    	{
-        skip_right = 60;
-    	skip_bottom = 2;
-    	}
-    	if (ratios == 0x1 && x3crop == 0x0)
-    	{
-        skip_right = 60;
-      	skip_top = 201;
-        skip_bottom = 251;
-    	}
-    	if (ratios == 0x1 && x3crop == 0x1)
-    	{
-        skip_right = 0;
-      	skip_top = 172;
-        skip_bottom = 172;
-    	}	
-    	if (ratios == 0x2 && x3crop == 0x0)
-    	{
-        skip_top = 82;
-        skip_right = 60;
-    	skip_bottom = 132;
-    	}
-    	if (ratios == 0x2 && x3crop == 0x1)
-    	{
-        skip_top = 84;
-        skip_right = 0;
-    	skip_bottom = 14;
-    	}
-	break;
-
- 	case CROP_PRESET_3x1_mv720_50fps_EOSM:
-        skip_bottom = 2;
-    	if (ratios == 0x1)
-    	{
-      	skip_top = 102;
-      	skip_bottom = 182;
-    	}
-	break;
-
- 	case CROP_PRESET_3x3_mv1080_48fps_EOSM:
-	case CROP_PRESET_3x3_mv1080_48fps_700D:
-	case CROP_PRESET_3x3_mv1080_48fps_650D:
-/* see autodetect_black_level exception in raw.c */
-    	if (ratios == 0x1)
-    	{
-      	skip_right = 56;
-   	skip_left = 98;
-      	skip_bottom = 26;
-    	}
-    	if (ratios == 0x2)
-    	{
-   	skip_left = 196;
-    	skip_right = 112;
-      	skip_bottom = 132;
-    	}
-	break;
-
- 	case CROP_PRESET_4K_3x1_EOSM:
-    	if (ratios == 0x1)
-    	{
-      	skip_bottom = 182;
-    	}
-        break;
-
-	case CROP_PRESET_anamorphic_rewired_EOSM:
-/* see autodetect_black_level exception in raw.c */
-/* only 2.35:1 */
-        skip_bottom = 20;
-        skip_right = 186;
-        skip_left = 190;
-        break;
-
- 	case CROP_PRESET_anamorphic_EOSM:
- 	case CROP_PRESET_anamorphic_700D:
- 	case CROP_PRESET_anamorphic_650D:
-/* see autodetect_black_level exception in raw.c */
-        skip_bottom = 24;
-    	if (ratios == 0x1)
-    	{
-        skip_bottom = 20;
-        skip_right = 156;
-        skip_left = 160;
-    	}
-    	if (ratios == 0x2)
-    	{
-        skip_bottom = 0;
-        skip_right = 324;
-        skip_left = 292;
-    	}
-        break;
-
-	case CROP_PRESET_anamorphic_rewired_100D:
-        skip_right = 60;
-    	if (ratios == 0x1)
-    	{
-        skip_bottom = 16;
-        skip_right = 200;
-        skip_left = 260;
-	}
-    	if (ratios == 0x2)
-    	{
-        skip_bottom = 16;
-        skip_right = 370;
-        skip_left = 430;
-	}
-        break;
-
- 	case CROP_PRESET_4K_5x1_EOSM:
-       	skip_bottom = 2;
-    	if (ratios == 0x1)
-    	{
-      	skip_bottom = 357;
-    	}
-    	if (ratios == 0x2)
-    	{
-      	skip_bottom = 247;
-    	}
-        break;
-
- 	case CROP_PRESET_4K_3x1_100D:
-    	if (ratios == 0x1)
-    	{
-      	skip_bottom = 182;
-    	}
-        break;
-
-	case CROP_PRESET_FULLRES_LV_700D:
-	case CROP_PRESET_FULLRES_LV_650D:
-	skip_bottom     = 4;
-	break;
-
-        case CROP_PRESET_HD100_6D:
-        case CROP_PRESET_HD75_6D:
-        case CROP_PRESET_HD50_6D:
-        case CROP_PRESET_2K_6D:
-        case CROP_PRESET_1_3_pixel_readout_crop_presets_6d:
-//        case CROP_PRESET_1_on_1_pixel_readout_crop_presets_6D:
-        case CROP_PRESET_2560x1440_6D:
-        case CROP_PRESET_3072x1728_6D:
-        case CROP_PRESET_3840x2160_6D:
-        case CROP_PRESET_5120x2880_6D:
-        case CROP_PRESET_4K_6D:
-        case CROP_PRESET_5K_6D:
-        case CROP_PRESET_FullRes_6D:
-        case CROP_PRESET_1x3_6D:
-        case CROP_PRESET_1x3_24FPS_6D:
-        case CROP_PRESET_HD2_6D:
-        case CROP_PRESET_3x3_1X_6D:
-        case CROP_PRESET_3x3_1X_48p_6D:
-            if (is_720p()) skip_top = 28;
-            if (is_720p()) skip_right = 8;
-            if ((lv_dispsize != 1)) skip_right = 0;
+        default:
             break;
     }
 
-    if (p_skip_left)   *p_skip_left    = skip_left + reg_skip_left;
-    if (p_skip_right)  *p_skip_right   = skip_right + reg_skip_right;
-    if (p_skip_top)    *p_skip_top     = skip_top + reg_skip_top;
-    if (p_skip_bottom) *p_skip_bottom  = skip_bottom + reg_skip_bottom;
+    if (p_skip_left)   *p_skip_left    = skip_left;
+    if (p_skip_right)  *p_skip_right   = skip_right;
+    if (p_skip_top)    *p_skip_top     = skip_top;
+    if (p_skip_bottom) *p_skip_bottom  = skip_bottom;
 }
 
 /* to be in sync with 0xC0F06800 */
@@ -989,8 +253,6 @@ static int get_top_bar_adjustment()
         case CROP_PRESET_FULLRES_LV:
             return 0;                   /* 0x10018: photo mode value, unchanged */
         case CROP_PRESET_3x3_1X:
-        case CROP_PRESET_3x3_1X_100D:
-        case CROP_PRESET_3x3_1X_EOSM:
         case CROP_PRESET_3x3_1X_48p:
             if (is_720p()) return 28;   /* 0x1D0017 from 0x10017 */
             /* fall through */
@@ -1021,62 +283,11 @@ static int max_resolutions[NUM_CROP_PRESETS][6] = {
                                 /*   24p   25p   30p   50p   60p   x5 */
     [CROP_PRESET_3X_TALL]       = { 1920, 1728, 1536,  960,  800, 1320 },
     [CROP_PRESET_3x3_1X]        = { 1290, 1290, 1290,  960,  800, 1320 },
-    [CROP_PRESET_3x3_1X_48p]    = { 1290, 1290, 1290, 1080, 1080, 800 }, /* 1080p45/48 Setting x5 to 800 at least keeps preview from getting stuck after x10 */
+    [CROP_PRESET_3x3_1X_48p]    = { 1290, 1290, 1290, 1080, 1040, 1320 }, /* 1080p45/48 */
     [CROP_PRESET_3K]            = { 1920, 1728, 1504,  760,  680, 1320 },
     [CROP_PRESET_UHD]           = { 1536, 1472, 1120,  640,  540, 1320 },
     [CROP_PRESET_4K_HFPS]       = { 3072, 3072, 2500, 1440, 1200, 1320 },
     [CROP_PRESET_FULLRES_LV]    = { 3870, 3870, 3870, 3870, 3870, 1320 },
-    [CROP_PRESET_mv1080p_mv720p_100D]  = { 1290, 1290, 1290,  960,  800 },
-    [CROP_PRESET_2K_100D]       = { 1304, 1104,  904,  704,  504 },
-    [CROP_PRESET_3K_100D]       = { 1304, 1104,  904,  704,  504 },
-    [CROP_PRESET_4K_3x1_100D]          = { 3072, 3072, 2500, 1440, 1200 },
-    [CROP_PRESET_5K_3x1_100D]          = { 3072, 3072, 2500, 1440, 1200 },
-    [CROP_PRESET_4K_100D]       = { 3072, 3072, 2500, 1440, 1200 },
-    [CROP_PRESET_1080K_100D]    = { 1304, 1104,  904,  704,  504 },
-    [CROP_PRESET_anamorphic_rewired_100D]  = { 1290, 1290, 1290,  960,  800 },
-    [CROP_PRESET_3xcropmode_100D]       = { 1304, 1104,  904,  704,  504 },
-    [CROP_PRESET_2K_EOSM]          = { 1304, 1104,  904,  704,  504 },
-    [CROP_PRESET_3K_EOSM]          = { 1304, 1104,  904,  704,  504 },
-    [CROP_PRESET_4K_EOSM]          = { 3072, 3072, 2500, 1440, 1200 },
-    [CROP_PRESET_4K_3x1_EOSM]          = { 3072, 3072, 2500, 1440, 1200 },
-    [CROP_PRESET_5K_3x1_EOSM]          = { 3072, 3072, 2500, 1440, 1200 },
-    [CROP_PRESET_4K_5x1_EOSM]          = { 3072, 3072, 2500, 1440, 1200 },
-    [CROP_PRESET_3x3_mv1080_EOSM]  = { 1290, 1290, 1290,  960,  800 },
-    [CROP_PRESET_3x3_mv1080_48fps_EOSM]  = { 1290, 1290, 1290,  960,  800 },
-    [CROP_PRESET_3x1_mv720_50fps_EOSM]  = { 1290, 1290, 1290,  960,  800 },
-    [CROP_PRESET_anamorphic_rewired_EOSM]  = { 1290, 1290, 1290,  960,  800 },
-    [CROP_PRESET_anamorphic_EOSM]  = { 1290, 1290, 1290,  960,  800 },
-    [CROP_PRESET_3K_700D]         = { 1304, 1104,  904,  704,  504 },
-    [CROP_PRESET_UHD_700D]        = { 1536, 1472, 1120,  640,  540 },
-    [CROP_PRESET_4K_700D]         = { 3072, 3072, 2500, 1440, 1200 },
-    [CROP_PRESET_FULLRES_LV_700D] = { 3240, 3240, 3240, 3240, 3240 },
-    [CROP_PRESET_3x3_mv1080_48fps_700D]  = { 1290, 1290, 1290,  960,  800 },
-    [CROP_PRESET_anamorphic_700D]  = { 1290, 1290, 1290,  960,  800 },
-    [CROP_PRESET_3K_650D]         = { 1304, 1104,  904,  704,  504 },
-    [CROP_PRESET_UHD_650D]        = { 1536, 1472, 1120,  640,  540 },
-    [CROP_PRESET_4K_650D]         = { 3072, 3072, 2500, 1440, 1200 },
-    [CROP_PRESET_FULLRES_LV_650D] = { 3240, 3240, 3240, 3240, 3240 },
-    [CROP_PRESET_3x3_mv1080_48fps_650D]  = { 1290, 1290, 1290,  960,  800 },
-    [CROP_PRESET_anamorphic_650D]  = { 1290, 1290, 1290,  960,  800 },
-    [CROP_PRESET_3x3_1X_6D]               = { 1216, 1290, 1290,  960,  800 },
-    [CROP_PRESET_3x3_1X_48p_6D]           = { 1216, 1290, 1290, 1080, 1040 }, /* 1080p45/48 */
-    [CROP_PRESET_HD100_6D]                = { 3306, 1824, 1824,  760,  3680 },
-    [CROP_PRESET_HD75_6D]                 = { 3306, 1824, 1824,  760,  3680 },
-    [CROP_PRESET_HD50_6D]                 = { 3306, 1824, 1824,  760,  3680 },
-    [CROP_PRESET_2K_6D]                   = { 3306, 1728, 1384,  760,  3680 },
-    [CROP_PRESET_1_3_pixel_readout_crop_presets_6d]             = { 3306, 1728, 2160,  760,  3680 },
-    [CROP_PRESET_1_on_1_pixel_readout_crop_presets_6D]            = { 3306, 1728, 3490,  760,  3680 },
-    [CROP_PRESET_2560x1440_6D]            = { 3306, 1728, 2160,  760,  3680 },
-    [CROP_PRESET_3072x1728_6D]            = { 3306, 1728, 3490,  760,  3680 },
-    [CROP_PRESET_3840x2160_6D]            = { 3306, 1728, 3490,  760,  3680 },
-    [CROP_PRESET_5120x2880_6D]            = { 3306, 1728, 3490,  760,  3680 },
-    [CROP_PRESET_1832x1030_6D]            = { 3306, 1728, 3490,  760,  3680 },
-    [CROP_PRESET_4K_6D]                   = { 3306, 1728, 2560,  760,  3680 },
-    [CROP_PRESET_5K_6D]                   = { 3306, 1728, 2560,  760,  3680 },
-    [CROP_PRESET_FullRes_6D]              = { 3306, 1728, 3490,  760,  3680 },
-    [CROP_PRESET_1x3_6D]                  = { 3306, 1728, 3490,  760,  3680 },
-    [CROP_PRESET_1x3_24FPS_6D]            = { 3306, 1728, 3490,  760,  3680 },
-    [CROP_PRESET_HD2_6D]                  = { 3306, 1728, 3490,  760,  3680 },
 };
 
 /* 5D3 vertical resolution increments over default configuration */
@@ -1153,7 +364,7 @@ static int FAST check_cmos_vidmode(uint16_t* data_buf)
             }
         }
         
-        if (is_basic && !is_6D && !is_100D && !is_EOSM && !is_700D && !is_650D)
+        if (is_basic && !is_6D)
         {
             if (reg == 7)
             {
@@ -1246,8 +457,6 @@ static void FAST cmos_hook(uint32_t* regs, uint32_t* stack, uint32_t pc)
             /* 3x3 binning in 720p */
             /* 1080p it's already 3x3, don't change it */
             case CROP_PRESET_3x3_1X:
-            case CROP_PRESET_3x3_1X_100D:
-            case CROP_PRESET_3x3_1X_EOSM:
             case CROP_PRESET_3x3_1X_48p:
                 if (is_720p())
                 {
@@ -1306,17 +515,10 @@ static void FAST cmos_hook(uint32_t* regs, uint32_t* stack, uint32_t pc)
             /* 1x3 binning (read every line, bin every 3 columns) */
             case CROP_PRESET_1x3:
                 /* start/stop scanning line, very large increments */
-                cmos_new[1] = 0x280;
-/* 1920x2400 */
-/* cmos_new[1] = 0x2a0; */
-
-                cmos_new[6] = 0x170;    /* pink highlights without this */
-                break;
-
-            /* 1x3 binning (read every line, bin every 3 columns) */
-            case CROP_PRESET_1x3_17fps:
-                /* start/stop scanning line, very large increments */
-                cmos_new[1] = 0x380;
+                cmos_new[1] = (is_720p())
+                    ? PACK12(14,10)     /* 720p,  almost centered */
+                    : PACK12(11,11);    /* 1080p, almost centered */
+                
                 cmos_new[6] = 0x170;    /* pink highlights without this */
                 break;
 
@@ -1330,463 +532,22 @@ static void FAST cmos_hook(uint32_t* regs, uint32_t* stack, uint32_t pc)
                 cmos_new[1] = PACK12(9+2,42+1); /* vertical (first|last) */
                 cmos_new[2] = 0x09E;            /* horizontal offset (mask 0xFF0) */
                 break;
+            default:
+                break;
         }
     }
 
-    if (is_basic || is_100D || is_EOSM || is_700D || is_650D || is_6D)
+    if (is_basic)
     {
         switch (crop_preset)
         {
-			case CROP_PRESET_mv1080p_mv720p_100D:
-	        cmos_new[8] = 0x400; 
-                break;
-			case CROP_PRESET_3xcropmode_100D:
-                cmos_new[5] = 0x300;            /* vertical (first|last) */
-                cmos_new[7] = 0x200;
-                break;
-
-			case CROP_PRESET_2K_100D:
-                cmos_new[7] = 0xaa9;    /* pink highlights without this */
-                break;
-				
-			case CROP_PRESET_3K_100D:
-                cmos_new[5] = 0x280;             /* vertical (first|last) */
-                cmos_new[7] = 0xaa9;            /* horizontal offset (mask 0xFF0) */
-                break;	
-			
-			case CROP_PRESET_4K_100D:
-                cmos_new[5] = 0x200;            /* vertical (first|last) */
-                cmos_new[7] = 0xf20;
-                break;	
-
-			case CROP_PRESET_4K_3x1_100D:
-                cmos_new[5] = 0x200;            /* vertical (first|last) */
-                cmos_new[7] = 0xf20;
-                break;
-
-			case CROP_PRESET_5K_3x1_100D:
-                cmos_new[5] = 0x0;            /* vertical (first|last) */
-                cmos_new[7] = 0x6+ delta_head4;
-                break;
-	
-			case CROP_PRESET_anamorphic_rewired_100D:
-	        cmos_new[5] = 0x20;
-		cmos_new[7] = 0x200;   
-                break;	
-
-            		case CROP_PRESET_3x3_1X_100D:
-            		case CROP_PRESET_3x3_1X_EOSM:
+            case CROP_PRESET_3x3_1X:
                 /* start/stop scanning line, very large increments */
                 cmos_new[7] = (is_6D) ? PACK12(37,10) : PACK12(6,29);
-                break; 
-
-			/* raw buffer centered in zoom mode */
-            		case CROP_PRESET_CENTER_Z_EOSM:
-                cmos_new[5] = 0x300;             /* vertical (first|last) */
-                cmos_new[7] = 0xa49;            /* horizontal offset (mask 0xFF0) */
+                break;            
+            default:
                 break;
-
-			case CROP_PRESET_2K_EOSM:
-                cmos_new[7] = 0xaa9;    /* pink highlights without this */
-                break;
-				
-			case CROP_PRESET_3K_EOSM:
-                cmos_new[5] = 0x280;             /* vertical (first|last) */
-                cmos_new[7] = 0xaa9;            /* horizontal offset (mask 0xFF0) */
-                break;
-
-			case CROP_PRESET_4K_EOSM:
-                cmos_new[5] = 0x200;            /* vertical (first|last) */
-                cmos_new[7] = 0xf20;
-                break;		
-			
-			case CROP_PRESET_4K_3x1_EOSM:
-                cmos_new[5] = 0x200;            /* vertical (first|last) */
-                cmos_new[7] = 0xf20;
-                break;
-
-			case CROP_PRESET_5K_3x1_EOSM:
-                cmos_new[5] = 0x0;            /* vertical (first|last) */
-                cmos_new[7] = 0x6;
-                break;
-
-			case CROP_PRESET_4K_5x1_EOSM:
-                cmos_new[5] = 0x280;            /* vertical (first|last) */
-                break;	
-
-			case CROP_PRESET_3x3_mv1080_EOSM:
-		if (x3crop == 0x1)
-		{
-	        cmos_new[5] = 0x400;
-	        cmos_new[7] = 0x647;
-		}
-                break;
-
-			case CROP_PRESET_mcm_mv1080_EOSM:
-	        cmos_new[5] = 0x20;
-	        cmos_new[7] = 0x800;
-		if (x3crop == 0x1)
-		{
-	        cmos_new[5] = 0x380;
-	        cmos_new[7] = 0xa6a;
-		}
-    		if (ratios == 0x0 && x3crop == 0x1)
-    		{
-	        cmos_new[5] = 0x380;
-	        cmos_new[7] = 0x80b;
-    		}
-                break;	
-
-		        case CROP_PRESET_3x3_mv1080_48fps_EOSM:
-			case CROP_PRESET_3x3_mv1080_48fps_700D:
-			case CROP_PRESET_3x3_mv1080_48fps_650D:
-		if (x3crop == 0x1)
-		{
-	        cmos_new[5] = 0x400;
-	        cmos_new[7] = 0x649;
-		}
-                break;	
-
-			case CROP_PRESET_anamorphic_rewired_EOSM:
-	        cmos_new[5] = 0x20;
-		cmos_new[7] = 0x2c4; 
-		break;
-
-			case CROP_PRESET_anamorphic_EOSM:
-			case CROP_PRESET_anamorphic_700D:
-			case CROP_PRESET_anamorphic_650D:
-		cmos_new[7] = 0x2c4;   
-                break;	
-
-		case CROP_PRESET_2520_1418_700D:
-		case CROP_PRESET_2520_1418_650D:
-                cmos_new[7] = 0xaa9;    /* pink highlights without this */
-                break;					
-				
-			case CROP_PRESET_3K_700D:
-			case CROP_PRESET_3K_650D:
-                cmos_new[5] = 0x280;             /* vertical (first|last) */
-                cmos_new[7] = 0xa89;            /* horizontal offset (mask 0xFF0) */
-                break;	
-			
-			case CROP_PRESET_3540_700D:
-			case CROP_PRESET_3540_650D:
-                cmos_new[5] = 0x200;            /* vertical (first|last) */
-                break;
-				
-			case CROP_PRESET_UHD_700D:
-			case CROP_PRESET_UHD_650D:
-                cmos_new[5] = 0x180;            /* vertical (first|last) */
-                cmos_new[7] = 0x306;            /* horizontal offset (mask 0xFF0) */
-                break;
-				
-			case CROP_PRESET_4K_700D:
-			case CROP_PRESET_4K_650D:
-                cmos_new[5] = 0x100;            /* vertical (first|last) */
-                cmos_new[7] = 0xF84;            /* horizontal offset (mask 0xFF0) */
-                break;	
-				
-			case CROP_PRESET_FULLRES_LV_700D:
-			case CROP_PRESET_FULLRES_LV_650D:
-                cmos_new[5] = 0x000;            /* vertical (first|last) */
-                cmos_new[7] = 0x800;            /* horizontal offset (mask 0xFF0) */
-                break;	
-
-			/* raw buffer centered in zoom mode */
-            		case CROP_PRESET_CENTER_Z_700D:
-            		case CROP_PRESET_CENTER_Z_650D:
-                cmos_new[5] = 0x300;             /* vertical (first|last) */
-                cmos_new[7] = 0xa49;            /* horizontal offset (mask 0xFF0) */
-                break;
-
-		case CROP_PRESET_3x3_mv1080_700D:
-		case CROP_PRESET_3x3_mv1080_650D:	
-		cmos_new[8] = 0x400;    /* 0x400 in mv1080 0x800 in mv720 */
-                break;
-					
-            		case CROP_PRESET_3x3_1X:
-                /* start/stop scanning line, very large increments */
-                cmos_new[7] = (is_6D) ? PACK12(37,10) : PACK12(6,29);
-                break;    
-
-            case CROP_PRESET_HD100_6D:
-                cmos_new[6] = 0x450;
-                cmos_new[7] = 0x268 + delta_head4;
-                break;
-
-            case CROP_PRESET_HD75_6D:
-                cmos_new[6] = 0x400;
-                cmos_new[7] = 0x3cd + delta_head4;
-                break;
-
-            case CROP_PRESET_HD50_6D:
-                cmos_new[6] = 0x400;
-                cmos_new[7] = 0x7 + delta_head4;
-                break;
-
-            case CROP_PRESET_HD2_6D:
-                cmos_new[6] = 0xd0;
-                cmos_new[7] = 0x267 + delta_head4;
-                break;
-
-            case CROP_PRESET_2K_6D:
-                cmos_new[6] = 0xd0;
-                cmos_new[7] = 0x268 + delta_head4;
-                break;
-
-            case CROP_PRESET_1_3_pixel_readout_crop_presets_6d:
-
-if (CropReadoutPresetChoice_1_3 == 0)
-    {
-        Horizontal_Res_1_3 = 4896;
-        Vertical_Res_1_3 = 2160;
-        SafetyMargin_1_3 = 48;
-        Head_3_timer_offset_1_3= -8;
-        Head_4_timer_offset_1_3= -8;
-    }
-if (CropReadoutPresetChoice_1_3 == 1)
-    {
-        Horizontal_Res_1_3 = 4896;
-        Vertical_Res_1_3 = 2040;
-        SafetyMargin_1_3 = 76;
-        Head_3_timer_offset_1_3= -8;
-        Head_4_timer_offset_1_3= -8;
-    }
-if (CropReadoutPresetChoice_1_3 == 2)
-    {
-        Horizontal_Res_1_3 = 5496;
-        Vertical_Res_1_3 = 1960;
-        SafetyMargin_1_3 = 24;
-        Head_3_timer_offset_1_3= -8;
-        Head_4_timer_offset_1_3= -8;
-    }
-if (CropReadoutPresetChoice_1_3 == 3)
-    {
-        Horizontal_Res_1_3 = 5496;
-        Vertical_Res_1_3 = 1872;
-        SafetyMargin_1_3 = 28;
-        Head_3_timer_offset_1_3= -8;
-        Head_4_timer_offset_1_3= -8;
-    }
-
-            
-            cmos_new[6] = 0x400 + (((5496-Horizontal_Res_1_3)/3)/4);
-
-            VerticalPositionCenter = (((3648/2) + (Vertical_Res_1_3/2))/4)/33;
-
-            if (Vertical_Res_1_1 > 3140) 
-                {
-                    cmos_new[7] = 0x0 + ((3648-Vertical_Res_1_3)/(122));
-                }
-            else    cmos_new[7] = 0x0 + (33 * VerticalPositionCenter) + 3 + ((3648-Vertical_Res_1_3)/(122));
-
-            break;
-
-
-            case CROP_PRESET_1_on_1_pixel_readout_crop_presets_6D:
-
-
-if (CropReadoutPresetChoice_1_1 == 1)
-    {
-        Horizontal_Res_1_1 = 3072;
-        Vertical_Res_1_1 = 1152;
-        SafetyMargin_1_1 = -8;
-        Head_3_timer_offset_1_1= 0;
-        Head_4_timer_offset_1_1= 1;
-    }
-
-if (CropReadoutPresetChoice_1_1 == 2)
-    {
-        Horizontal_Res_1_1 = 2888;
-        Vertical_Res_1_1 = 1200;
-        SafetyMargin_1_1 = 20;
-        Head_3_timer_offset_1_1= 0;
-        Head_4_timer_offset_1_1= 1;
-    }
-
-if (CropReadoutPresetChoice_1_1 == 3)
-    {
-        Horizontal_Res_1_1 = 2560;
-        Vertical_Res_1_1 = 1072;
-        SafetyMargin_1_1 = 304;
-        Head_3_timer_offset_1_1= 0;
-        Head_4_timer_offset_1_1= 1;
-    }
-
-if (CropReadoutPresetChoice_1_1 == 4)
-    {
-        Horizontal_Res_1_1 = 2496;
-        Vertical_Res_1_1 = 1402;
-        SafetyMargin_1_1 = 4;
-        Head_3_timer_offset_1_1= 0;
-        Head_3_timer_offset_1_1= 1;
-    }
-
-if (CropReadoutPresetChoice_1_1 == 5)
-    {
-        Horizontal_Res_1_1 = 5120;
-        Vertical_Res_1_1 = 2160;
-        SafetyMargin_1_1 = 44;
-        Head_3_timer_offset_1_1= 0;
-        Head_4_timer_offset_1_1= 1;
-    }
-    
-if (CropReadoutPresetChoice_1_1 == 6)
-    {
-        Horizontal_Res_1_1 = 5120;
-        Vertical_Res_1_1 = 2880;
-        SafetyMargin_1_1 = 0;
-        Head_3_timer_offset_1_1= 0;
-        Head_4_timer_offset_1_1= 1;
-    }
-
-if (CropReadoutPresetChoice_1_1 == 7)
-    {
-        Horizontal_Res_1_1 = 5120;
-        Vertical_Res_1_1 = 2880;
-        SafetyMargin_1_1 = 856;
-        Head_3_timer_offset_1_1= 0;
-        Head_4_timer_offset_1_1= 1;
-    }
-if (CropReadoutPresetChoice_1_1 == 8)
-    {
-        Horizontal_Res_1_1 = 2560;
-        Vertical_Res_1_1 = 1438;
-        SafetyMargin_1_1 = 0;
-        Head_3_timer_offset_1_1= -4;
-        Head_4_timer_offset_1_1= -4;
-    }
-if (CropReadoutPresetChoice_1_1 == 9)
-    {
-        Horizontal_Res_1_1 = 1840;
-        Vertical_Res_1_1 = 908;
-        SafetyMargin_1_1 = 28;
-        Head_3_timer_offset_1_1= -9;
-        Head_4_timer_offset_1_1= -9;
-    }
-if (CropReadoutPresetChoice_1_1 == 10)
-    {
-        Horizontal_Res_1_1 = 2240;
-        Vertical_Res_1_1 = 1258;
-        SafetyMargin_1_1 = 28;
-        Head_3_timer_offset_1_1= 0;
-        Head_4_timer_offset_1_1= -8;
-    }
-if (CropReadoutPresetChoice_1_1 == 11)
-    {
-        Horizontal_Res_1_1 = 1664;
-        Vertical_Res_1_1 = 640;
-        SafetyMargin_1_1 = 168;
-        Head_3_timer_offset_1_1= 0;
-        Head_4_timer_offset_1_1= 1;
-    }
-if (CropReadoutPresetChoice_1_1 == 12)
-    {
-        Horizontal_Res_1_1 = 2560;
-        Vertical_Res_1_1 = 1072;
-        SafetyMargin_1_1 = 56;
-        Head_3_timer_offset_1_1= 1;
-        Head_4_timer_offset_1_1= 1;
-    }
-if (CropReadoutPresetChoice_1_1 == 13)
-    {
-        Horizontal_Res_1_1 = 2880;
-        Vertical_Res_1_1 = 1200;
-        SafetyMargin_1_1 = 80;
-        Head_3_timer_offset_1_1= 1;
-        Head_4_timer_offset_1_1= 1;
-    }
-if (CropReadoutPresetChoice_1_1 == 14)
-    {
-        Horizontal_Res_1_1 = 4096;
-        Vertical_Res_1_1 = 2304;
-        SafetyMargin_1_1 = -8;
-        Head_3_timer_offset_1_1= 1;
-        Head_4_timer_offset_1_1= 1;
-    }
-if (CropReadoutPresetChoice_1_1 == 15)
-    {
-        Horizontal_Res_1_1 = 3072;
-        Vertical_Res_1_1 = 1728;
-        SafetyMargin_1_1 = 116;
-        Head_3_timer_offset_1_1= 1;
-        Head_4_timer_offset_1_1= 1;
-    }    
-
-
-
-        cmos_new[6] = 0x0 + ((5496-Horizontal_Res_1_1)/2/8);
-
-            VerticalPositionCenter = (((3648/2) + (Vertical_Res_1_1/2))/4)/33;
-
-            if (Vertical_Res_1_1 > 3140) 
-                {
-                    cmos_new[7] = 0x0 + ((3648-Vertical_Res_1_1)/(122));
-                }
-            else    cmos_new[7] = 0x0 + (33 * VerticalPositionCenter) + 3 + ((3648-Vertical_Res_1_1)/(122));
-
-            break;
-
-            case CROP_PRESET_2560x1440_6D:
-                cmos_new[6] = 0xd0;
-                cmos_new[7] = 0x32d;
-                break;
-
-            case CROP_PRESET_3072x1728_6D:
-                cmos_new[6] = 0xd0;
-                cmos_new[7] = 0xf;                  // 0x34b;
-                break;
-
-            case CROP_PRESET_3840x2160_6D:
-                cmos_new[6] = 0x8c; //+ delta_Levas1;    /* horizontal centering (trial and error) */
-                cmos_new[7] = 0xa; // + delta_Levas2;/* pink highlights without this */
-                break;
-
-            case CROP_PRESET_5120x2880_6D:
-                cmos_new[6] = 0x0;
-                cmos_new[7] = 0x5;
-                break;
-
-            case CROP_PRESET_4K_6D:
-                //cmos_new[3] = 0x77;
-                //cmos_new[6] = 0x0;
-                //cmos_new[7] = 0xa + delta_head4;
-                break;
-
-            case CROP_PRESET_5K_6D:
-                cmos_new[6] = 0x0;
-                cmos_new[7] = 0xc+ delta_head4;
-                break;
-
-            case CROP_PRESET_FullRes_6D:
-                cmos_new[6] = 0x0;
-                cmos_new[7] = 0x5 + delta_head4;
-                break;
-
-            case CROP_PRESET_1x3_6D:
-                cmos_new[6] = 0x469 + delta_head3;
-                cmos_new[7] = 0x327 + delta_head4; //0xd , 0x261, 0x369 and 0x3cc works
-                break;
-
-            case CROP_PRESET_1832x1030_6D:
-//                cmos_new[6] = 0x469;
-//                cmos_new[7] = 0x327; //0xd , 0x261, 0x369 and 0x3cc works
-                break;
-
-            case CROP_PRESET_1x3_24FPS_6D:
-                cmos_new[6] = 0x435 + delta_head3 ;
-                cmos_new[7] = 0x327 + delta_head4 ;
-                break;
-    
         }
-
-/* all presets */ 
-	if (is_EOSM)
-	{
-/* hot/cold pixels. Usually 0x2. 0x34 to be tested */ 
-	        cmos_new[4] = 0x34; 
-	}
-		
     }
 
     /* menu overrides */
@@ -1800,112 +561,6 @@ if (CropReadoutPresetChoice_1_1 == 15)
         cmos_new[2] = cmos2;
     }
 
-    if (cmos3)
-    {
-        cmos_new[3] = cmos3;
-    }
-
-    if (cmos4)
-    {
-        cmos_new[4] = cmos4;
-    }
-
-    if (cmos5)
-    {
-        cmos_new[5] = cmos5;
-    }
-
-    if (cmos6)
-    {
-        cmos_new[6] = cmos6;
-    }
-
-    if (cmos7)
-    {
-        cmos_new[7] = cmos7;
-    }
-
-    if (cmos8)
-    {
-        cmos_new[8] = cmos8;
-    }
-
-    if (cmos9)
-    {
-        cmos_new[9] = cmos9;
-    }
-
-
-/* HDR workaround eosm */
-if ((is_EOSM && RECORDING && HDR_iso_a != 0x0))
-{
-
-/* iso reg */
-        cmos_new[0] = cmos0;
-
-  uint32_t iso_a;
-  uint32_t iso_b;
-
-  if (HDR_iso_a == 0x1) iso_a = 0x803; /* 100 */
-  if (HDR_iso_a == 0x2) iso_a = 0x827; /* 200 */
-  if (HDR_iso_a == 0x3) iso_a = 0x84b; /* 400 */
-  if (HDR_iso_a == 0x4) iso_a = 0x86f; /* 800 */
-  if (HDR_iso_a == 0x5) iso_a = 0x893; /* 1600 */
-  if (HDR_iso_a == 0x6) iso_a = 0x8b7; /* 3200 */
-
-  if (HDR_iso_b == 0x1) iso_b = 0x803;
-  if (HDR_iso_b == 0x2) iso_b = 0x827;
-  if (HDR_iso_b == 0x3) iso_b = 0x84b;
-  if (HDR_iso_b == 0x4) iso_b = 0x86f;
-  if (HDR_iso_b == 0x5) iso_b = 0x893;
-  if (HDR_iso_b == 0x6) iso_b = 0x8b7;
-
-    if (cmos0 == iso_a) 
-    {
-        cmos0 = iso_b;
-    }
-    else
-    {
-        cmos0 = iso_a; 
-    }
-
-}
-
-/* HDR previewing eosm */
-if ((is_EOSM && !RECORDING && HDR_iso_a != 0x0))
-{
-
-/* iso reg */
-        cmos_new[0] = cmos0;
-
-  uint32_t iso_a;
-  uint32_t iso_b;
-
-  if (HDR_iso_a == 0x1) iso_a = 0x803; /* 100 */
-  if (HDR_iso_a == 0x2) iso_a = 0x827; /* 200 */
-  if (HDR_iso_a == 0x3) iso_a = 0x84b; /* 400 */
-  if (HDR_iso_a == 0x4) iso_a = 0x86f; /* 800 */
-  if (HDR_iso_a == 0x5) iso_a = 0x893; /* 1600 */
-  if (HDR_iso_a == 0x6) iso_a = 0x8b7; /* 3200 */
-
-  if (HDR_iso_b == 0x1) iso_b = 0x803;
-  if (HDR_iso_b == 0x2) iso_b = 0x827;
-  if (HDR_iso_b == 0x3) iso_b = 0x84b;
-  if (HDR_iso_b == 0x4) iso_b = 0x86f;
-  if (HDR_iso_b == 0x5) iso_b = 0x893;
-  if (HDR_iso_b == 0x6) iso_b = 0x8b7;
-
-    if (get_halfshutter_pressed())
-    {
-        cmos0 = iso_b;
-    }
-    else
-    {
-        cmos0 = iso_a; 
-    }
-
-}
-    
     /* copy data into a buffer, to make the override temporary */
     /* that means: as soon as we stop executing the hooks, values are back to normal */
     static uint16_t copy[512];
@@ -1973,6 +628,12 @@ static int FAST adtg_lookup(uint32_t* data_buf, int reg_needle)
     return -1;
 }
 
+/* from SENSOR_TIMING_TABLE (fps-engio.c) */
+/* hardcoded for 5D3 */
+const int default_timerA[] = { 0x1B8, 0x1E0, 0x1B8, 0x1E0, 0x1B8, 0x206 };
+const int default_timerB[] = { 0x8E3, 0x7D0, 0x71C, 0x3E8, 0x38E, 0x614 };
+const int default_fps_1k[] = { 23976, 25000, 29970, 50000, 59940, 29776 };
+
 /* adapted from fps_override_shutter_blanking in fps-engio.c */
 static int adjust_shutter_blanking(int old)
 {
@@ -2036,7 +697,7 @@ static int adjust_shutter_blanking(int old)
     return nrzi_encode(new_blanking);
 }
 
-extern void fps_override_shutter_blanking();
+extern WEAK_FUNC(ret_0) void fps_override_shutter_blanking();
 
 static void FAST adtg_hook(uint32_t* regs, uint32_t* stack, uint32_t pc)
 {
@@ -2045,11 +706,11 @@ static void FAST adtg_hook(uint32_t* regs, uint32_t* stack, uint32_t pc)
         /* don't patch other video modes */
         return;
     }
+    
 
     if (!is_720p())
     {
-        if (crop_preset == CROP_PRESET_3x3_1X || 
-            crop_preset == CROP_PRESET_3x3_1X_100D ||
+        if (crop_preset == CROP_PRESET_3x3_1X ||
             crop_preset == CROP_PRESET_3x3_1X_48p)
         {
             /* these presets only have effect in 720p mode */
@@ -2080,20 +741,17 @@ static void FAST adtg_hook(uint32_t* regs, uint32_t* stack, uint32_t pc)
     };
     
     /* expand this as required */
-    struct adtg_new adtg_new[35] = {{0}};
-
-    const int blanking_reg_zoom   = (is_5D3) ? 0x805E : 0x805F;
-    const int blanking_reg_nozoom = (is_5D3) ? 0x8060 : 0x8061;
-    const int blanking_reg = (lv_dispsize == 1) ? blanking_reg_nozoom : blanking_reg_zoom;
+    struct adtg_new adtg_new[13] = {{0}};
 
     /* scan for shutter blanking and make both zoom and non-zoom value equal */
     /* (the values are different when using FPS override with ADTG shutter override) */
     /* (fixme: might be better to handle this in ML core?) */
     int shutter_blanking = 0;
+    int adtg_blanking_reg = (lv_dispsize == 1) ? 0x8060 : 0x805E;
     for (uint32_t * buf = data_buf; *buf != 0xFFFFFFFF; buf++)
     {
         int reg = (*buf) >> 16;
-        if (reg == blanking_reg)
+        if (reg == adtg_blanking_reg)
         {
             int val = (*buf) & 0xFFFF;
             shutter_blanking = val;
@@ -2105,101 +763,25 @@ static void FAST adtg_hook(uint32_t* regs, uint32_t* stack, uint32_t pc)
     {
         /* FIXME: remove this kind of hardcoded conditions */
         if ((crop_preset == CROP_PRESET_CENTER_Z && lv_dispsize != 1) ||
-            (crop_preset != CROP_PRESET_CENTER_Z && lv_dispsize == 1) ||
-	    (!is_5D3))
+            (crop_preset != CROP_PRESET_CENTER_Z && lv_dispsize == 1))
         {
             shutter_blanking = adjust_shutter_blanking(shutter_blanking);
         }
     }
 
     /* should probably be made generic */
-    if (is_5D3 || is_100D || is_EOSM || is_700D || is_650D || is_6D)
+    if (is_5D3)
     {
         /* all modes may want to override shutter speed */
         /* ADTG[0x8060]: shutter blanking for 3x3 mode  */
         /* ADTG[0x805E]: shutter blanking for zoom mode  */
-        adtg_new[0] = (struct adtg_new) {6, blanking_reg_zoom, shutter_blanking}; 
-        adtg_new[1] = (struct adtg_new) {6, blanking_reg_nozoom, shutter_blanking};
-
-/* always disable Movie crop mode if using crop_rec presets, except for mcm mode, Only eosm and 100D */
-    /* should probably be made generic */
- if (is_EOSM || is_100D)
- {
-/* always disable Movie crop mode if using crop_rec presets, except for mcm mode */
-    if ((crop_preset == CROP_PRESET_mcm_mv1080_EOSM) || (crop_preset == CROP_PRESET_anamorphic_rewired_EOSM) || (crop_preset == CROP_PRESET_anamorphic_rewired_100D))
-    {
-     if (is_EOSM || is_100D) movie_crop_hack_enable();
-    } 
-    else 
-    {
-     if (is_EOSM || is_100D) movie_crop_hack_disable();
+        adtg_new[0] = (struct adtg_new) {6, 0x8060, shutter_blanking};
+        adtg_new[1] = (struct adtg_new) {6, 0x805E, shutter_blanking};
     }
-
- }
-
-	  /* only apply bit reducing while recording, not while idle */
-    	  if ((RECORDING && is_EOSM) || (!is_EOSM))
-	  {
-   		if (bitdepth == 0x1)
-    		{
-		/* 8bit roundtrip only not applied here with following set ups */
-		adtg_new[13] = (struct adtg_new) {6, 0x8882, 12 + reg_gain}; 
-                adtg_new[14] = (struct adtg_new) {6, 0x8884, 12 + reg_gain};
-                adtg_new[15] = (struct adtg_new) {6, 0x8886, 12 + reg_gain};
-                adtg_new[16] = (struct adtg_new) {6, 0x8888, 12 + reg_gain};
-		}
-
-   		if (bitdepth == 0x2)
-    		{
-		/* 9bit roundtrip only not applied here with following set ups */
-		adtg_new[13] = (struct adtg_new) {6, 0x8882, 30 + reg_gain}; 
-                adtg_new[14] = (struct adtg_new) {6, 0x8884, 30 + reg_gain};
-                adtg_new[15] = (struct adtg_new) {6, 0x8886, 30 + reg_gain};
-                adtg_new[16] = (struct adtg_new) {6, 0x8888, 30 + reg_gain};
-		}
-
-   		if (bitdepth == 0x3)
-    		{
-		/* 10bit roundtrip only not applied here with following set ups */
-		adtg_new[13] = (struct adtg_new) {6, 0x8882, 60 + reg_gain}; 
-                adtg_new[14] = (struct adtg_new) {6, 0x8884, 60 + reg_gain};
-                adtg_new[15] = (struct adtg_new) {6, 0x8886, 60 + reg_gain};
-                adtg_new[16] = (struct adtg_new) {6, 0x8888, 60 + reg_gain};
-		}
-
-    		if (bitdepth == 0x4)
-    		{
-		/* 12bit roundtrip only not applied here with following set ups */
-		adtg_new[13] = (struct adtg_new) {6, 0x8882, 250 + reg_gain}; 
-                adtg_new[14] = (struct adtg_new) {6, 0x8884, 250 + reg_gain};
-                adtg_new[15] = (struct adtg_new) {6, 0x8886, 250 + reg_gain};
-                adtg_new[16] = (struct adtg_new) {6, 0x8888, 250 + reg_gain};
-		}
-
-	  }
-
-    }
-
-    /* all modes may want to override shutter speed */
-    /* ADTG[0x8060/61]: shutter blanking for 3x3 mode  */
-    /* ADTG[0x805E/5F]: shutter blanking for zoom mode  */
-    adtg_new[0] = (struct adtg_new) {6, blanking_reg_nozoom, shutter_blanking};
-    adtg_new[1] = (struct adtg_new) {6, blanking_reg_zoom, shutter_blanking};
 
     /* hopefully generic; to be tested later */
     if (1)
     {
-
-/* all presets */ 
-	if (is_EOSM)
-	{
-/* hot/cold pixels. Disables dancing pixels higher isos which suddenly sets it to 0x1. Thanks Levas */ 
-                adtg_new[19] = (struct adtg_new) {6, 0x88b0, 0x0};
-/* unclear reg. Let´s keep it for later */
-               // adtg_new[20] = (struct adtg_new) {6, 0x802c, 0x0}; 
-
-	}
-
         switch (crop_preset)
         {
             /* all 1:1 modes (3x, 3K, 4K...) */
@@ -2218,242 +800,74 @@ static void FAST adtg_hook(uint32_t* regs, uint32_t* stack, uint32_t pc)
                 }
                 break;
 
-            case CROP_PRESET_3xcropmode_100D:
-                adtg_new[22] = (struct adtg_new) {6, 0x8000, 5};
-                break;
-
             /* 3x3 binning in 720p (in 1080p it's already 3x3) */
             case CROP_PRESET_3x3_1X:
-            case CROP_PRESET_3x3_1X_100D:
-            case CROP_PRESET_3x3_1X_EOSM:
             case CROP_PRESET_3x3_1X_48p:
                 /* ADTG2/4[0x800C] = 2: vertical binning factor = 3 */
-                adtg_new[2] = (struct adtg_new) {6, 0x800C, 2 + reg_800c};
-                if (CROP_PRESET_MENU != CROP_PRESET_3x3_1X_48p) adtg_new[3] = (struct adtg_new) {6, 0x8000, 6 + reg_8000};
+                adtg_new[2] = (struct adtg_new) {6, 0x800C, 2};
                 break;
 
-
+            /* 1x3 binning (read every line, bin every 3 columns) */
             case CROP_PRESET_1x3:
-	    case CROP_PRESET_1x3_17fps:
                 /* ADTG2/4[0x800C] = 0: read every line */
-                adtg_new[2] = (struct adtg_new) {6, 0x800C, 0 + reg_800c};
-                adtg_new[3] = (struct adtg_new) {6, 0x8000, 6 + reg_8000};
-                break; 
-
-	     case CROP_PRESET_3x3_mv1080_EOSM:
-  	     case CROP_PRESET_3x3_mv1080_48fps_EOSM:
-	     case CROP_PRESET_3x3_mv1080_48fps_700D:
-	     case CROP_PRESET_3x3_mv1080_48fps_650D:
-	     case CROP_PRESET_4K_3x1_EOSM:
-	     case CROP_PRESET_5K_3x1_EOSM:
-	     case CROP_PRESET_4K_3x1_100D:
-	     case CROP_PRESET_5K_3x1_100D:
-		adtg_new[2] = (struct adtg_new) {6, 0x800C, 2 + reg_800c};
-                adtg_new[3] = (struct adtg_new) {6, 0x8000, 6 + reg_8000};
-		if (x3crop == 0x1)
-		{
-		adtg_new[2] = (struct adtg_new) {6, 0x800C, 0 + reg_800c};
-                adtg_new[3] = (struct adtg_new) {6, 0x8000, 5 + reg_8000};
-		}		
-		break;
-
-	     case CROP_PRESET_mcm_mv1080_EOSM:
-		adtg_new[2] = (struct adtg_new) {6, 0x800C, 2 + reg_800c};
-                adtg_new[3] = (struct adtg_new) {6, 0x8000, 6 + reg_8000};
-                adtg_new[17] = (struct adtg_new) {6, 0x8183, 0x21 + reg_8183};
-                adtg_new[18] = (struct adtg_new) {6, 0x8184, 0x7b + reg_8184};
-		if (x3crop == 0x1)
-		{	
-		adtg_new[2] = (struct adtg_new) {6, 0x800C, 0 + reg_800c};
-                adtg_new[3] = (struct adtg_new) {6, 0x8000, 5 + reg_8000};
-		}	
-		break;
-
-  	     case CROP_PRESET_3x1_mv720_50fps_EOSM:
-		adtg_new[2] = (struct adtg_new) {6, 0x800C, 4 + reg_800c};
-                adtg_new[3] = (struct adtg_new) {6, 0x8000, 6 + reg_8000};
-		break;
-
-	     case CROP_PRESET_4K_5x1_EOSM:
-		adtg_new[2] = (struct adtg_new) {6, 0x800C, 4 + reg_800c};
-                adtg_new[3] = (struct adtg_new) {6, 0x8000, 6 + reg_8000};
-		break;
-
-	     case CROP_PRESET_mv1080p_mv720p_100D:
-   	 	   if (is_1080p())
-    		   {
-	           adtg_new[22] = (struct adtg_new) {6, 0x800C, 2 + reg_800c};
-    		   }
-    		   if (is_720p())
-    		   {
-	           adtg_new[22] = (struct adtg_new) {6, 0x800C, 4 + reg_800c};
-   		   }		
-		break;
-
-	     case CROP_PRESET_anamorphic_rewired_EOSM: 
-	     case CROP_PRESET_anamorphic_rewired_100D:
-	        adtg_new[2] = (struct adtg_new) {6, 0x800C, 0 + reg_800c};
-                adtg_new[3] = (struct adtg_new) {6, 0x8000, 6};
-                adtg_new[17] = (struct adtg_new) {6, 0x8183, 0x21 + reg_8183};
-                adtg_new[18] = (struct adtg_new) {6, 0x8184, 0x7b + reg_8184};
-     	        break;
-
-	     case CROP_PRESET_anamorphic_EOSM:
-	     case CROP_PRESET_anamorphic_700D:
-	     case CROP_PRESET_anamorphic_650D:
-	        adtg_new[2] = (struct adtg_new) {6, 0x800C, 0 + reg_800c};
-                adtg_new[3] = (struct adtg_new) {6, 0x8000, 6};
-     	        break;
-
-	     case CROP_PRESET_FULLRES_LV_700D:
-	     case CROP_PRESET_FULLRES_LV_650D:
-                /* adjust vertical resolution */
-		adtg_new[2] = (struct adtg_new) {6, 0x800C, 0};
-		adtg_new[3] = (struct adtg_new) {6, 0x8000, 5};
+                adtg_new[2] = (struct adtg_new) {6, 0x800C, 0};
                 break;
-
-	     case CROP_PRESET_3x3_mv1080_700D:
-	     case CROP_PRESET_3x3_mv1080_650D:
-		adtg_new[2] = (struct adtg_new) {6, 0x800C, 2};
-		adtg_new[3] = (struct adtg_new) {6, 0x8172, 0x6fd};
-		adtg_new[4] = (struct adtg_new) {6, 0x8173, 0x453};
-		adtg_new[5] = (struct adtg_new) {6, 0x8178, 0x6fd};
-		adtg_new[6] = (struct adtg_new) {6, 0x8179, 0x453};
-		adtg_new[7] = (struct adtg_new) {6, 0x8196, 0x12e};
-		adtg_new[8] = (struct adtg_new) {6, 0x8197, 0x38c};
-		adtg_new[9] = (struct adtg_new) {6, 0x82b6, 0x6f4};
-		break;
-
-            case CROP_PRESET_2K_6D:
-            //case CROP_PRESET_4K_6D:
-            case CROP_PRESET_FullRes_6D:
-            case CROP_PRESET_HD2_6D:
-            case CROP_PRESET_2560x1440_6D:
-            case CROP_PRESET_3072x1728_6D:
-            case CROP_PRESET_3840x2160_6D:
-            case CROP_PRESET_5120x2880_6D:
-                adtg_new[18] = (struct adtg_new) {6, 0x8000, 5};
-                adtg_new[19] = (struct adtg_new) {6, 0x800C, 0};
-            break;
-                
-
-            case CROP_PRESET_1_on_1_pixel_readout_crop_presets_6D:
-            
-                adtg_new[18] = (struct adtg_new) {6, 0x8000, 5};
-                adtg_new[19] = (struct adtg_new) {6, 0x800C, 0};
-            break;
-            
-                
-//            adtg_new[26] = (struct adtg_new) {6, 0x8840, 0x0 };
-//            adtg_new[27] = (struct adtg_new) {6, 0x8868, 0x0 };
-//            adtg_new[28] = (struct adtg_new) {6, 0x88c0, 0x0 };
-//            adtg_new[29] = (struct adtg_new) {6, 0x88c2, 0x0 };
-//            adtg_new[30] = (struct adtg_new) {6, 0x88c4, 0x0 };
-//            adtg_new[31] = (struct adtg_new) {6, 0x88c6, 0x3dc + delta_Levas1};
-//            adtg_new[32] = (struct adtg_new) {6, 0x88ce, 0x3dc + delta_Levas1};
-            
-            
-            
-
-        
-            case CROP_PRESET_3x3_1X_6D:
-            case CROP_PRESET_HD100_6D:
-            case CROP_PRESET_HD75_6D:
-            case CROP_PRESET_HD50_6D:
-            adtg_new[18] = (struct adtg_new) {6, 0x8000, 6};
-            adtg_new[19] = (struct adtg_new) {6, 0x800C, 2};
-        break;
-        
-            case CROP_PRESET_1x3_6D:
-            case CROP_PRESET_1x3_24FPS_6D:
-            case CROP_PRESET_1_3_pixel_readout_crop_presets_6d:
-            adtg_new[18] = (struct adtg_new) {6, 0x8000, 6};
-            adtg_new[19] = (struct adtg_new) {6, 0x800C, 0};
-            adtg_new[20] = (struct adtg_new) {6, 0x8183, 0x35};
-            adtg_new[21] = (struct adtg_new) {6, 0x8184, 0x3b};
-        break;
-        
-            case CROP_PRESET_5K_6D:
-            adtg_new[18] = (struct adtg_new) {6, 0x8000, 6};
-            adtg_new[19] = (struct adtg_new) {6, 0x800C, 2};
-        break;
-        
-            //for high ISO mode
-            case CROP_PRESET_4K_6D:
-            case CROP_PRESET_1832x1030_6D:
-//            adtg_new[18] = (struct adtg_new) {6, 0x8000, 6};
-//            adtg_new[19] = (struct adtg_new) {6, 0x800C, 0};
-//            adtg_new[20] = (struct adtg_new) {6, 0x8183, 0x35};
-//            adtg_new[21] = (struct adtg_new) {6, 0x8184, 0x3b};
-//            adtg_new[22] = (struct adtg_new) {6, 0x8866, 0x3 + delta_Levas1};
-//            adtg_new[23] = (struct adtg_new) {6, 0x88b0, 0x0 + delta_Levas2};
-
-//            adtg_new[22] = (struct adtg_new) {6, 0x8, 0x4b * delta_Levas2};
-//            adtg_new[23] = (struct adtg_new) {6, 0x9, 0x4b * delta_Levas2};
-//            adtg_new[24] = (struct adtg_new) {6, 0xa, 0x4d * delta_Levas2};
-//            adtg_new[25] = (struct adtg_new) {6, 0xb, 0x4c * delta_Levas2};
-
-//            adtg_new[26] = (struct adtg_new) {6, 0x8882, 0x12a4 * (delta_Levas1/10)};
-//            adtg_new[27] = (struct adtg_new) {6, 0x8884, 0x12a0 * (delta_Levas1/10)};
-//            adtg_new[28] = (struct adtg_new) {6, 0x8886, 0x129c * (delta_Levas1/10)};
-//            adtg_new[29] = (struct adtg_new) {6, 0x8888, 0x129c * (delta_Levas1/10)};
-
-//            adtg_new[30] = (struct adtg_new) {6, 0x23, 0xf10};
-//            adtg_new[31] = (struct adtg_new) {6, 0x24, 0x1d1e};
-//            adtg_new[30] = (struct adtg_new) {6, 0x7014, 0x12 + delta_Levas1};
-//            adtg_new[31] = (struct adtg_new) {6, 0x8866, 0x3 + delta_Levas2};
-
-        break;
 
             /* 3x1 binning (bin every 3 lines, read every column) */
             /* doesn't work well, figure out why */
             case CROP_PRESET_3x1:
                 /* ADTG2/4[0x800C] = 2: vertical binning factor = 3 */
                 /* ADTG2[0x8806] = 0x6088 on 5D3 (artifacts worse without it) */
-                adtg_new[2] = (struct adtg_new) {6, 0x800C, 2 + reg_800c};
+                adtg_new[2] = (struct adtg_new) {6, 0x800C, 2};
                 if (is_5D3) {
                     /* this register is model-specific */
                     adtg_new[3] = (struct adtg_new) {2, 0x8806, 0x6088};
                 }
                 break;
+            default:
+                break;
         }
-    }
 
-    /* these should work on all presets, on all DIGIC 5 models and also on recent DIGIC 4 */
-    if ((1) && (CROP_PRESET_MENU != CROP_PRESET_mv1080p_mv720p_100D) && (CROP_PRESET_MENU != CROP_PRESET_3xcropmode_100D) && (CROP_PRESET_MENU != CROP_PRESET_3x3_mv1080_700D) && (CROP_PRESET_MENU != CROP_PRESET_3x3_mv1080_650D))
-    {
-        /* assuming FPS timer B was overridden before this */
-        int fps_timer_b = (shamem_read(0xC0F06014) & (0xFFFF + reg_timing5));
-        int readout_end = shamem_read(is_digic4 ? 0xC0F06088 : 0xC0F06804) >> 16;
+        /* PowerSaveTiming & ReadOutTiming registers */
+        /* these need changing in all modes with higher vertical resolution */
+        switch (crop_preset)
+        {
+            case CROP_PRESET_3X_TALL:
+            case CROP_PRESET_3x3_1X:
+            case CROP_PRESET_3x3_1X_48p:
+            case CROP_PRESET_3K:
+            case CROP_PRESET_UHD:
+            case CROP_PRESET_4K_HFPS:
+            case CROP_PRESET_FULLRES_LV:
+            case CROP_PRESET_40_FPS:
+            {
+                /* assuming FPS timer B was overridden before this */
+                int fps_timer_b = (shamem_read(0xC0F06014) & 0xFFFF) + 1;
+                int readout_end = shamem_read(0xC0F06804) >> 16;    /* fixme: D5 only */
 
-        /* PowerSaveTiming registers */
-        /* after readout is finished, we can turn off the sensor until the next frame */
-        /* we could also set these to 0; it will work, but the sensor will run a bit hotter */
-        /* to be tested to find out exactly how much */
-//        adtg_new[4]  = (struct adtg_new) {6, 0x8172, nrzi_encode(0) }; /* PowerSaveTiming ON (6D/700D) */
-//        adtg_new[5]  = (struct adtg_new) {6, 0x8178, nrzi_encode(0) }; /* PowerSaveTiming ON (5D3/6D/700D) */
-//        adtg_new[6]  = (struct adtg_new) {6, 0x8196, nrzi_encode(0) }; /* PowerSaveTiming ON (5D3) */
+                /* PowerSaveTiming registers */
+                /* after readout is finished, we can turn off the sensor until the next frame */
+                /* we could also set these to 0; it will work, but the sensor will run a bit hotter */
+                /* to be tested to find out exactly how much */
+                adtg_new[4]  = (struct adtg_new) {6, 0x8172, nrzi_encode(readout_end + 1) }; /* PowerSaveTiming ON (6D/700D) */
+                adtg_new[5]  = (struct adtg_new) {6, 0x8178, nrzi_encode(readout_end + 1) }; /* PowerSaveTiming ON (5D3/6D/700D) */
+                adtg_new[6]  = (struct adtg_new) {6, 0x8196, nrzi_encode(readout_end + 1) }; /* PowerSaveTiming ON (5D3) */
 
-//        adtg_new[7]  = (struct adtg_new) {6, 0x8173, nrzi_encode(0) }; /* PowerSaveTiming OFF (6D/700D) */
-//        adtg_new[8]  = (struct adtg_new) {6, 0x8179, nrzi_encode(0) }; /* PowerSaveTiming OFF (5D3/6D/700D) */
-//        adtg_new[9]  = (struct adtg_new) {6, 0x8197, nrzi_encode(0) }; /* PowerSaveTiming OFF (5D3) */
+                adtg_new[7]  = (struct adtg_new) {6, 0x8173, nrzi_encode(fps_timer_b - 1) }; /* PowerSaveTiming OFF (6D/700D) */
+                adtg_new[8]  = (struct adtg_new) {6, 0x8179, nrzi_encode(fps_timer_b - 1) }; /* PowerSaveTiming OFF (5D3/6D/700D) */
+                adtg_new[9]  = (struct adtg_new) {6, 0x8197, nrzi_encode(fps_timer_b - 1) }; /* PowerSaveTiming OFF (5D3) */
 
-//        adtg_new[10] = (struct adtg_new) {6, 0x82B6, nrzi_encode(0) }; /* PowerSaveTiming ON? (700D); 2 units below the "ON" timing from above */
-        
-        adtg_new[4]  = (struct adtg_new) {6, 0x8172, nrzi_encode(readout_end + 1 + reg_timing1) }; /* PowerSaveTiming ON (6D/700D) */
-        adtg_new[5]  = (struct adtg_new) {6, 0x8178, nrzi_encode(readout_end + 1 + reg_timing1) }; /* PowerSaveTiming ON (5D3/6D/700D) */
-        adtg_new[6]  = (struct adtg_new) {6, 0x8196, nrzi_encode(readout_end + 1 + reg_timing1) }; /* PowerSaveTiming ON (5D3) */
+                adtg_new[10] = (struct adtg_new) {6, 0x82B6, nrzi_encode(readout_end - 1) }; /* PowerSaveTiming ON? (700D); 2 units below the "ON" timing from above */
 
-        adtg_new[7]  = (struct adtg_new) {6, 0x8173, nrzi_encode(fps_timer_b - 5 + reg_timing3) }; /* PowerSaveTiming OFF (6D/700D) */
-        adtg_new[8]  = (struct adtg_new) {6, 0x8179, nrzi_encode(fps_timer_b - 5 + reg_timing2) }; /* PowerSaveTiming OFF (5D3/6D/700D) */
-        adtg_new[9]  = (struct adtg_new) {6, 0x8197, nrzi_encode(fps_timer_b - 5 + reg_timing2) }; /* PowerSaveTiming OFF (5D3) */
-
-     adtg_new[10] = (struct adtg_new) {6, 0x82B6, nrzi_encode(readout_end - 1 + reg_timing6) }; /* PowerSaveTiming ON? (700D); 2 units below the "ON" timing from above */
-
-        /* ReadOutTiming registers */
-        /* these shouldn't be 0, as they affect the image */
-        adtg_new[11] = (struct adtg_new) {6, 0x82F8, nrzi_encode(readout_end + 1 + reg_timing4) }; /* ReadOutTiming */
-        adtg_new[12] = (struct adtg_new) {6, 0x82F9, nrzi_encode(fps_timer_b - 1 + reg_timing4) }; /* ReadOutTiming end? */
+                /* ReadOutTiming registers */
+                /* these shouldn't be 0, as they affect the image */
+                adtg_new[11] = (struct adtg_new) {6, 0x82F8, nrzi_encode(readout_end + 1) }; /* ReadOutTiming */
+                adtg_new[12] = (struct adtg_new) {6, 0x82F9, nrzi_encode(fps_timer_b - 1) }; /* ReadOutTiming end? */
+                break;
+            }
+            default:
+                break;
+        }
     }
 
     while(*data_buf != 0xFFFFFFFF)
@@ -2468,7 +882,7 @@ static void FAST adtg_hook(uint32_t* regs, uint32_t* stack, uint32_t pc)
                 dbg_printf("ADTG%x[%x] = %x\n", dst, reg, new_value);
                 *(uint16_t*)copy_ptr = new_value;
 
-                if (reg == blanking_reg_zoom || reg == blanking_reg_nozoom)
+                if (reg == 0x805E || reg == 0x8060)
                 {
                     /* also override in original data structure */
                     /* to be picked up on the screen indicators */
@@ -2490,43 +904,6 @@ static void FAST adtg_hook(uint32_t* regs, uint32_t* stack, uint32_t pc)
 /* (used in most other presets) */
 static inline uint32_t reg_override_top_bar(uint32_t reg, uint32_t old_val)
 {
-
-/* if changing bitdepth */
-  if (bitdepth == 0x1)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x6060606;
-    }
-  }
-
-  if (bitdepth == 0x2)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x5050505;
-    }
-  }
-
-  if (bitdepth == 0x3)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x4040404;
-    }
-  }
-  if (bitdepth == 0x4)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x2020202;
-    }
-  }
-
     switch (reg)
     {
         /* raw start line/column */
@@ -2538,139 +915,6 @@ static inline uint32_t reg_override_top_bar(uint32_t reg, uint32_t old_val)
 
     return 0;
 }
-
-
-/* changing bits */
-static inline uint32_t reg_override_bits(uint32_t reg, uint32_t old_val)
-{
-
-/* only apply bit reducing while recording, not while idle */
-if ((RECORDING && is_EOSM) || (!is_EOSM))
-{
-  if (bitdepth == 0x1)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x6060606;
-    }
-  }
-
-  if (bitdepth == 0x2)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x5050505;
-    }
-  }
-
-  if (bitdepth == 0x3)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x4040404;
-    }
-  }
-  if (bitdepth == 0x4)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x2020202;
-    }
-  }
-}
-
-if (RECORDING && bitdepth != 0x0 && is_EOSM)
-{
-/* correcting black level a bit. Compensating greenish tint. Only affects preview, not recordings */
-        if (lens_info.raw_iso != 0x48) /* iso 100 excluded, breaks */
-        {
-	EngDrvOutLV(0xc0f37aec, 0x73ca + reg_bl);
-	EngDrvOutLV(0xc0f37af8, 0x73ca + reg_bl);
-	EngDrvOutLV(0xc0f37b04, 0x73ca + reg_bl); 
-	EngDrvOutLV(0xc0f37ae0, 0x73ca + reg_bl); 
-	}
-}
-
-if (!RECORDING && is_EOSM)
-{
-  if (bitdepth == 0x1)
-  {
-    switch (reg)
-    {
-	case 0xc0f0815c: return 0x3;
-    }
-  }
-
-  if (bitdepth == 0x2)
-  {
-    switch (reg)
-    {
-	case 0xc0f0815c: return 0x4;
-    }
-  }
-
-  if (bitdepth == 0x3)
-  {
-    switch (reg)
-    {
-	case 0xc0f0815c: return 0x5;
-    }
-  }
-
-  if (bitdepth == 0x4)
-  {
-    switch (reg)
-    {
-	case 0xc0f0815c: return 0x6;
-    }
-  }
-
-/* reset eosm switch */
-  if (bitdepth == 0x0 && is_EOSM)
-  {
-    switch (reg)
-    {
-	case 0xc0f0815c: return 0x2;
-    }
-  }
-}
-
-if (is_EOSM)
-{
-    switch (reg)
-    {
-/* not used but might be in the future */
-	case 0xC0F06800: return 0x10010 + reg_6800_width + (reg_6800_height << 16);
-    }
-
-/* HDR flag */
-   if (HDR_iso_a != 0x0)
-   {
-  	if (HDR_iso_a == 0x1) switch (reg) case 0xC0F0b12c: return 0x1;
-  	if (HDR_iso_a == 0x2) switch (reg) case 0xC0F0b12c: return 0x2;
-  	if (HDR_iso_a == 0x3) switch (reg) case 0xC0F0b12c: return 0x3;
-  	if (HDR_iso_a == 0x4) switch (reg) case 0xC0F0b12c: return 0x4;
-  	if (HDR_iso_a == 0x5) switch (reg) case 0xC0F0b12c: return 0x5;
-  	if (HDR_iso_a == 0x6) switch (reg) case 0xC0F0b12c: return 0x6;
-   }
-
-   if (HDR_iso_a == 0x0)
-   {
-       switch (reg)
-       {
-	   case 0xC0F0b12c: return 0x0;
-       }
-   }
-
-}
-
-    return 0;
-}
-
 
 /* these are required for increasing vertical resolution */
 /* (used in most other presets) */
@@ -2723,7 +967,7 @@ static inline uint32_t reg_override_fps(uint32_t reg, uint32_t timerA, uint32_t 
         {
             uint32_t expected = default_timerA[get_video_mode_index()] - 1;
 
-            if (old_val == expected || old_val == expected + 1)
+            if (old_val == expected)
             {
                 return timerA;
             }
@@ -2737,7 +981,7 @@ static inline uint32_t reg_override_fps(uint32_t reg, uint32_t timerA, uint32_t 
             uint32_t expected = default_timerA[get_video_mode_index()] - 1;
             expected |= (expected << 16);
 
-            if (old_val == expected || old_val == expected + 0x00010001)
+            if (old_val == expected)
             {
                 return timerA | (timerA << 16);
             }
@@ -2749,7 +993,7 @@ static inline uint32_t reg_override_fps(uint32_t reg, uint32_t timerA, uint32_t 
         {
             uint32_t expected = default_timerB[get_video_mode_index()] - 1;
 
-            if (old_val == expected || old_val == expected + 1)
+            if (old_val == expected)
             {
                 return timerB;
             }
@@ -2783,42 +1027,6 @@ static inline uint32_t reg_override_3X_tall(uint32_t reg, uint32_t old_val)
         (video_mode_fps == 50) ? -30 :
         (video_mode_fps == 60) ? -20 :
                                    0 ;
-
-/* if changing bitdepth */
-  if (bitdepth == 0x1)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x6060606;
-    }
-  }
-
-  if (bitdepth == 0x2)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x5050505;
-    }
-  }
-
-  if (bitdepth == 0x3)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x4040404;
-    }
-  }
-  if (bitdepth == 0x4)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x2020202;
-    }
-  }
 
     switch (reg)
     {
@@ -2867,42 +1075,6 @@ static inline uint32_t reg_override_3x3_tall(uint32_t reg, uint32_t old_val)
         (video_mode_fps == 60) ? -20 :
                                    0 ;
 
-/* if changing bitdepth */
-  if (bitdepth == 0x1)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x6060606;
-    }
-  }
-
-  if (bitdepth == 0x2)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x5050505;
-    }
-  }
-
-  if (bitdepth == 0x3)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x4040404;
-    }
-  }
-  if (bitdepth == 0x4)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x2020202;
-    }
-  }
-
     switch (reg)
     {
         /* for some reason, top bar disappears with the common overrides */
@@ -2950,42 +1122,6 @@ static inline uint32_t reg_override_3x3_48p(uint32_t reg, uint32_t old_val)
         if (a) return a;
     }
 
-/* if changing bitdepth */
-  if (bitdepth == 0x1)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x6060606;
-    }
-  }
-
-  if (bitdepth == 0x2)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x5050505;
-    }
-  }
-
-  if (bitdepth == 0x3)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x4040404;
-    }
-  }
-  if (bitdepth == 0x4)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x2020202;
-    }
-  }
-
     switch (reg)
     {
         /* for some reason, top bar disappears with the common overrides */
@@ -3000,12 +1136,12 @@ static inline uint32_t reg_override_3x3_48p(uint32_t reg, uint32_t old_val)
         /* HEAD3 timer */
         /* 2E6 in 50p, 2B4 in 60p */
         case 0xC0F0713C:
-            return 0x2A0 + YRES_DELTA + delta_head3;
+            return 0x2B4 + YRES_DELTA + delta_head3;
 
         /* HEAD4 timer */
         /* 2B4 in 50p, 26D in 60p */
         case 0xC0F07150:
-            return 0x22f + YRES_DELTA + delta_head4;
+            return 0x26D + YRES_DELTA + delta_head4;
     }
 
     return reg_override_common(reg, old_val);
@@ -3028,42 +1164,6 @@ static inline uint32_t reg_override_3K(uint32_t reg, uint32_t old_val)
         int a = reg_override_fps(reg, timerA, timerB, old_val);
         if (a) return a;
     }
-
-/* if changing bitdepth */
-  if (bitdepth == 0x1)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x6060606;
-    }
-  }
-
-  if (bitdepth == 0x2)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x5050505;
-    }
-  }
-
-  if (bitdepth == 0x3)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x4040404;
-    }
-  }
-  if (bitdepth == 0x4)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x2020202;
-    }
-  }
 
     switch (reg)
     {
@@ -3098,42 +1198,6 @@ static inline uint32_t reg_override_4K_hfps(uint32_t reg, uint32_t old_val)
     int a = reg_override_fps(reg, timerA, timerB, old_val);
     if (a) return a;
 
-/* if changing bitdepth */
-  if (bitdepth == 0x1)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x6060606;
-    }
-  }
-
-  if (bitdepth == 0x2)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x5050505;
-    }
-  }
-
-  if (bitdepth == 0x3)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x4040404;
-    }
-  }
-  if (bitdepth == 0x4)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x2020202;
-    }
-  }
-
     switch (reg)
     {
         /* raw resolution (end line/column) */
@@ -3164,42 +1228,6 @@ static inline uint32_t reg_override_UHD(uint32_t reg, uint32_t old_val)
     int a = reg_override_fps(reg, timerA, timerB, old_val);
     if (a) return a;
 
-/* if changing bitdepth */
-  if (bitdepth == 0x1)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x6060606;
-    }
-  }
-
-  if (bitdepth == 0x2)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x5050505;
-    }
-  }
-
-  if (bitdepth == 0x3)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x4040404;
-    }
-  }
-  if (bitdepth == 0x4)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x2020202;
-    }
-  }
-
     switch (reg)
     {
         /* raw resolution (end line/column) */
@@ -3213,43 +1241,6 @@ static inline uint32_t reg_override_UHD(uint32_t reg, uint32_t old_val)
 
 static inline uint32_t reg_override_fullres_lv(uint32_t reg, uint32_t old_val)
 {
-
-/* if changing bitdepth */
-  if (bitdepth == 0x1)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x6060606;
-    }
-  }
-
-  if (bitdepth == 0x2)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x5050505;
-    }
-  }
-
-  if (bitdepth == 0x3)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x4040404;
-    }
-  }
-  if (bitdepth == 0x4)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x2020202;
-    }
-  }
-
     switch (reg)
     {
         case 0xC0F06800:
@@ -3283,43 +1274,6 @@ static inline uint32_t reg_override_fullres_lv(uint32_t reg, uint32_t old_val)
 /* (might be useful for FPS override on e.g. 70D) */
 static inline uint32_t reg_override_40_fps(uint32_t reg, uint32_t old_val)
 {
-
-/* if changing bitdepth */
-  if (bitdepth == 0x1)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x6060606;
-    }
-  }
-
-  if (bitdepth == 0x2)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x5050505;
-    }
-  }
-
-  if (bitdepth == 0x3)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x4040404;
-    }
-  }
-  if (bitdepth == 0x4)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x2020202;
-    }
-  }
-
     switch (reg)
     {
         case 0xC0F06824:
@@ -3336,111 +1290,6 @@ static inline uint32_t reg_override_40_fps(uint32_t reg, uint32_t old_val)
         case 0xC0F06014:
             return 0x5DB;
     }
-
-    return 0;
-}
-
-static inline uint32_t reg_override_1x3(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        case 0xC0F0713c:
-            return 0x96e;
-        
-        case 0xC0F06804:
-            return 0x96a011b;
-
-        case 0xC0F06008:
-        case 0xC0F0600C:
-            return 0x1800180;
-
-        case 0xC0F06010:
-            return 0x180;
-
-        case 0xC0F06014:
-            return 0xa27;
-
-
-	/* correct liveview brightness */
-	/*case 0xC0F42744: return 0x4040404;*/
-
-	/* correct liveview brightness */
-	/*case 0xC0F42744: return 0x2020202;*/
-
-/* how to count */
-/* d80,7f */
-/* d7a,d79 */
-/* d7f,d80 */
-/* d93,da3 */
-/* df3,e03 */
-
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_1x3_17fps(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        case 0xC0F0713c:
-            return 0xce6;
-        
-        case 0xC0F06804:	/* 1920x3240(perfect 1920x1080) */
-            return 0xce6011b;
-
-        case 0xC0F06008:
-        case 0xC0F0600C:
-            return 0x1800180;
-
-        case 0xC0F06010:
-            return 0x180;
-
-        case 0xC0F06014:
-            return 0xd9f;
-
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_mv1080_mv720p(uint32_t reg, uint32_t old_val)
-{
-
-  if (bitdepth == 0x1)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x6060606;
-    }
-  }
-
-  if (bitdepth == 0x2)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x5050505;
-    }
-  }
-
-  if (bitdepth == 0x3)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x4040404;
-    }
-  }
-  if (bitdepth == 0x4)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x2020202;
-    }
-  }
 
     return 0;
 }
@@ -3477,1745 +1326,6 @@ static inline uint32_t reg_override_fps_nocheck(uint32_t reg, uint32_t timerA, u
     return 0;
 }
 
-/* Values for 100D */
-static inline uint32_t reg_override_3xcropmode_100d(uint32_t reg, uint32_t old_val)
-{
-  if (is_1080p())
-  {
-    switch (reg)
-    {
-        	case 0xC0F06804: return 0x4a701d7 + reg_6804_width + (reg_6804_height << 16); 
-    }
-
-  }
-
-  if (is_720p())
-  {
-    switch (reg)
-    {
-        	case 0xC0F06804: return 0x2d801d7 + reg_6804_width + (reg_6804_height << 16); 
-    }
-
-  }
-
-    return reg_override_bits(reg, old_val);
-}
-
-/* Values for 100D */
-static inline uint32_t reg_override_2K_100d(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        /* raw resolution (end line/column) */
-        /* X: (3072+140)/8 + 0x17, adjusted for 3072 in raw_rec */
-        case 0xC0F06804: return 0x5ac02a1 + reg_6804_width + (reg_6804_height << 16); // 2520x1418  x5 Mode;
-        case 0xC0F06014: return 0x71e;
-        case 0xC0F0713c: return 0x5ac + reg_713c; 
-        case 0xC0F07150: return 0x58c + reg_7150;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_3K_100d(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x5b90319 + reg_6804_width + (reg_6804_height << 16); // 3000x1432 24fps x5 Mode;
-
-        case 0xC0F06824: return 0x3ca;
-        case 0xC0F06828: return 0x3ca;
-        case 0xC0F0682C: return 0x3ca;
-        case 0xC0F06830: return 0x3ca;
-       
-        case 0xC0F06010: return 0x34b + reg_6008;
-        case 0xC0F06008: return 0x34b034b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F0600C: return 0x34b034b + reg_6008 + (reg_6008 << 16);
-
-        case 0xC0F06014: return 0x62c + reg_6014;
-        case 0xC0F0713c: return 0x5ba + reg_713c;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_4K_100d(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        /* raw resolution (end line/column) */
-        /* X: (3072+140)/8 + 0x17, adjusted for 3072 in raw_rec */
-        case 0xC0F06804: return 0xa1b0421 + reg_6804_width + (reg_6804_height << 16); // 4096x2560  x5 Mode;
-
-        case 0xC0F06824: return 0x4ca;
-        case 0xC0F06828: return 0x4ca;
-        case 0xC0F0682C: return 0x4ca;
-        case 0xC0F06830: return 0x4ca;
-       
-        case 0xC0F06010: return 0x45b + reg_6008;
-        case 0xC0F06008: return 0x45b045b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F0600C: return 0x45b045b + reg_6008 + (reg_6008 << 16);
-
-        case 0xC0F06014: return 0xbd4 + reg_6014;
-        case 0xC0F0713c: return 0xa55 + reg_713c;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_3x1_mv720_50fps_100d(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        	case 0xC0F06804: return 0x2d801d7 + reg_6804_width + (reg_6804_height << 16); 		
-        	case 0xC0F0713c: return 0x305 + reg_713c;
-		case 0xC0F07150: return 0x300 + reg_7150;
-
-	     /* 50 fps */
-      	        case 0xC0F06014: return 0x4bb + reg_6014; 
-		case 0xC0F0600c: return 0x20f020f + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return 0x20f020f + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06010: return 0x20f + reg_6008;
-
-		case 0xC0F06824: return 0x206 + reg_6824;
-		case 0xC0F06828: return 0x206 + reg_6824;
-		case 0xC0F0682c: return 0x206 + reg_6824;
-		case 0xC0F06830: return 0x206 + reg_6824;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_4K_3x1_100D(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x3100413 + reg_6804_width + (reg_6804_height << 16); 
-        case 0xC0F06824: return 0x4ca;
-        case 0xC0F06828: return 0x4ca;
-        case 0xC0F0682C: return 0x4ca;
-        case 0xC0F06830: return 0x4ca;      
-        case 0xC0F06010: return 0x45f + reg_6008;
-        case 0xC0F06008: return 0x45f050f + reg_6008 + (reg_6008 << 16);
-        case 0xC0F0600C: return 0x45f045f + reg_6008 + (reg_6008 << 16);
-        case 0xC0F06014: return 0x405 + reg_6014;
-        case 0xC0F0713c: return 0x310 + reg_713c;
-	case 0xC0F07150: return 0x305 + reg_7150;
-
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_5K_3x1_100D(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x2e7050f + reg_6804_width + (reg_6804_height << 16); 
-        case 0xC0F06824: return 0x56a;
-        case 0xC0F06828: return 0x56a;
-        case 0xC0F0682C: return 0x56a;
-        case 0xC0F06830: return 0x56a;      
-        case 0xC0F06010: return 0x57b + reg_6008;
-        case 0xC0F06008: return 0x57b057b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F0600C: return 0x57b057b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F06014: return 0x3b5 + reg_6014;
-        case 0xC0F0713c: return 0x2e8 + reg_713c; 
-        case 0xC0F07150: return 0x2e2 + reg_7150;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_1080p_100d(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x45902a1 + reg_6804_width + (reg_6804_height << 16);
-        case 0xC0F0713c: return 0x459 + reg_713c;
-        case 0xC0F07150: return 0x450 + reg_7150;
-    }
-
-    return reg_override_bits(reg, old_val);
-} 
-
-static inline uint32_t reg_override_1x3_100d(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        	case 0xC0F06804: return 0x4c301d7 + reg_6804_width + (reg_6804_height << 16); 
-
-        	case 0xC0F06014: return 0x9df + reg_6014;
-		case 0xC0F0600c: return 0x20f020f + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return 0x20f020f + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06010: return 0x20f + reg_6008;
-		
-        	case 0xC0F0713c: return 0x4c3 + reg_713c;
-
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_anamorphic_rewired_100d(uint32_t reg, uint32_t old_val)
-{
-
-/* gets rid of the black border to the right */
-	EngDrvOutLV(0xc0f383d4, 0x4f0010 + reg_83d4);
-	EngDrvOutLV(0xc0f383dc, 0x42401c6 + reg_83dc);
-
-  if ((ratios != 0x1) && (ratios != 0x2))
-  {
-
-    switch (reg)
-    {
-		case 0xC0F06804: return 0x79f01ed + reg_6804_width + (reg_6804_height << 16);
-
-        	case 0xC0F06014: return set_25fps == 0x1 ? 0x89e + reg_6014: 0x8a1 + reg_6014;
-		case 0xC0F0600c: return set_25fps == 0x1 ? 0x25b025b - 24 + reg_6008 + (reg_6008 << 16): 0x25b025b + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return set_25fps == 0x1 ? 0x25b025b - 24 + reg_6008 + (reg_6008 << 16): 0x25b025b + reg_6008 + (reg_6008 << 16);		 
-		case 0xC0F06010: return set_25fps == 0x1 ? 0x25b - 24 + reg_6008: 0x25b + reg_6008;
-
-        	case 0xC0F0713c: return 0x79f + reg_713c;
-		case 0xC0F07150: return 0x36c + reg_7150; 
-
-        	case 0xC0F06824: return 0x722 + reg_6824;
-        	case 0xC0F06828: return 0x722 + reg_6824;
-        	case 0xC0F0682C: return 0x722 + reg_6824;
-        	case 0xC0F06830: return 0x722 + reg_6824; 
-
-/* dummy reg for height modes eosm in raw.c */
-		case 0xC0f0b13c: return 0xd;
-
-     }
-
-   }
-
-
-  if (ratios == 0x1)
-  {
-/* 2.35:1 */
-    switch (reg)
-    {
-		case 0xC0F06804: return 0x73b01ed + reg_6804_width + (reg_6804_height << 16);
-
-        	case 0xC0F06014: return set_25fps == 0x1 ? 0x89e + reg_6014: 0x8a1 + reg_6014;
-		case 0xC0F0600c: return set_25fps == 0x1 ? 0x25b025b - 24 + reg_6008 + (reg_6008 << 16): 0x25b025b + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return set_25fps == 0x1 ? 0x25b025b - 24 + reg_6008 + (reg_6008 << 16): 0x25b025b + reg_6008 + (reg_6008 << 16);		 
-		case 0xC0F06010: return set_25fps == 0x1 ? 0x25b - 24 + reg_6008: 0x25b + reg_6008;
-
-        	case 0xC0F0713c: return 0x73d + reg_713c;
-		case 0xC0F07150: return 0x36c + reg_7150; 
-
-        	case 0xC0F06824: return 0x722 + reg_6824;
-        	case 0xC0F06828: return 0x722 + reg_6824;
-        	case 0xC0F0682C: return 0x722 + reg_6824;
-        	case 0xC0F06830: return 0x722 + reg_6824; 
-
-/* dummy reg for height modes eosm in raw.c */
-		case 0xC0f0b13c: return 0xd;
-
-     }
-
-   }
-
-  if (ratios == 0x2)
-  {
-/* 16:9 */
-    switch (reg)
-    {
-		case 0xC0F06804: return 0x73b01ed + reg_6804_width + (reg_6804_height << 16);
-
-        	case 0xC0F06014: return set_25fps == 0x1 ? 0x89e + reg_6014: 0x8a1 + reg_6014;
-		case 0xC0F0600c: return set_25fps == 0x1 ? 0x25b025b - 24 + reg_6008 + (reg_6008 << 16): 0x25b025b + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return set_25fps == 0x1 ? 0x25b025b - 24 + reg_6008 + (reg_6008 << 16): 0x25b025b + reg_6008 + (reg_6008 << 16);		 
-		case 0xC0F06010: return set_25fps == 0x1 ? 0x25b - 24 + reg_6008: 0x25b + reg_6008;
-
-        	case 0xC0F0713c: return 0x73d + reg_713c;
-		case 0xC0F07150: return 0x36c + reg_7150; 
-
-        	case 0xC0F06824: return 0x722 + reg_6824;
-        	case 0xC0F06828: return 0x722 + reg_6824;
-        	case 0xC0F0682C: return 0x722 + reg_6824;
-        	case 0xC0F06830: return 0x722 + reg_6824; 
-
-/* dummy reg for height modes eosm in raw.c */
-		case 0xC0f0b13c: return 0xd;
-     }
-
-   }
-
-    return reg_override_bits(reg, old_val);
-}
-
-/* Values for EOSM */
-static inline uint32_t reg_override_center_z_eosm(uint32_t reg, uint32_t old_val)
-{
-
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x4550298 + reg_6804_width + (reg_6804_height << 16); /* 2520x1072  x5 Mode; */
-    }
-
-  if (ratios == 0x1)
-  {
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x4550298 + reg_6804_width + (reg_6804_height << 16); /* 2520x1072  x5 Mode; */
-    }
-
-  }
-
-  if (ratios == 0x2)
-  {
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x4550298 + reg_6804_width + (reg_6804_height << 16); /* 2520x1072  x5 Mode; */
-    }
-
-  }
-
-/* fps and height window */
-    switch (reg)
-    {
-        case 0xC0F0713c: return 0x455 + reg_713c;
-        case 0xC0F07150: return 0x428 + reg_7150;
-        case 0xC0F06014: return set_25fps == 0x1 ? 0x747 - 76 + reg_6014: 0x747 + reg_6014;
-/* reset dummy reg in raw.c */
-	case 0xC0f0b13c: return 0xf;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-/* Values for EOSM */
-static inline uint32_t reg_override_2K_eosm(uint32_t reg, uint32_t old_val)
-{
-  if (ratios == 0x1)
-  {
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x44c0298 + reg_6804_width + (reg_6804_height << 16); /* 2520x1072  x5 Mode; */
-
-        case 0xC0F0713c: return 0x44c + reg_713c;
-        case 0xC0F07150: return 0x435 + reg_7150;
-        case 0xC0F06014: return set_25fps == 0x1 ? 0x747 - 76 + reg_6014: 0x747 + reg_6014;
-
-/* reset dummy reg in raw.c */
-	case 0xC0f0b13c: return 0xf;
-    }
-  }
-  else
-  {
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x5a70298 + reg_6804_width + (reg_6804_height << 16); /* 2520x1418  x5 Mode; */
-        case 0xC0F0713c: return 0x5a7 + reg_713c;
-        case 0xC0F07150: return 0x5a0 + reg_7150;
-        case 0xC0F06014: return set_25fps == 0x1 ? 0x747 - 76 + reg_6014: 0x747 + reg_6014;
-
-/* reset dummy reg in raw.c */
-	case 0xC0f0b13c: return 0xf;
-    }
-  }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_3K_eosm(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        case 0xC0F06824: return 0x3ca;
-        case 0xC0F06828: return 0x3ca;
-        case 0xC0F0682C: return 0x3ca;
-        case 0xC0F06830: return 0x3ca;      
-        case 0xC0F06010: return 0x34b + reg_6008;
-        case 0xC0F06008: return 0x34b034b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F0600C: return 0x34b034b + reg_6008 + (reg_6008 << 16);
-
-/* reset dummy reg in raw.c */
-	case 0xC0f0b13c: return 0xf;
-    }
-
-  if (ratios == 0x1)
-  {
-    switch (reg)
-    {
-/* will change to 19fps for continous action */
-        case 0xC0F06804: return 0x5190310 + reg_6804_width + (reg_6804_height << 16); /* 3008x1280 19fps  x5 Mode(2.35:1) */
-        case 0xC0F0713c: return 0x519 + reg_713c;
-        case 0xC0F07150: return 0x514 + reg_7150;
-        case 0xC0F06014: return 0x7cd + reg_6014;
-    }
-  }
-  else
-  {
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x5b90318 + reg_6804_width + (reg_6804_height << 16); // 3032x1436  x5 Mode;
-        case 0xC0F06014: return 0x62c + reg_6014;
-        case 0xC0F0713c: return 0x5b9 + reg_713c;
-    }
-  }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_4K_eosm(uint32_t reg, uint32_t old_val)
-{
-
-  if (ratios == 0x1)
-  {
-    switch (reg)
-    {
-
-        case 0xC0F06804: return 0x6c3040a + reg_6804_width + (reg_6804_height << 16); // 4032x2558  x5 Mode;
-
-        case 0xC0F06824: return 0x4ca;
-        case 0xC0F06828: return 0x4ca;
-        case 0xC0F0682C: return 0x4ca;
-        case 0xC0F06830: return 0x4ca;
-       
-        case 0xC0F06010: return 0x45b + reg_6008;
-        case 0xC0F06008: return 0x45b045b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F0600C: return 0x45b045b + reg_6008 + (reg_6008 << 16);
-
-        case 0xC0F06014: return 0xc70 + reg_6014;
-        case 0xC0F0713c: return 0x6c2 + reg_713c;
-
-/* reset dummy reg in raw.c */
-	case 0xC0f0b13c: return 0xf;
-    }
-  }
-  else
-  {
-    switch (reg)
-    {
-
-        case 0xC0F06804: return 0xa1c0412 + reg_6804_width + (reg_6804_height << 16); // 4032x2558  x5 Mode;
-
-        case 0xC0F06824: return 0x4ca;
-        case 0xC0F06828: return 0x4ca;
-        case 0xC0F0682C: return 0x4ca;
-        case 0xC0F06830: return 0x4ca;
-       
-        case 0xC0F06010: return 0x45b + reg_6008;
-        case 0xC0F06008: return 0x45b045b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F0600C: return 0x45b045b + reg_6008 + (reg_6008 << 16);
-
-        case 0xC0F06014: return 0xc70 + reg_6014;
-        case 0xC0F0713c: return 0xA55 + reg_713c;
-
-/* reset dummy reg in raw.c */
-	case 0xC0f0b13c: return 0xf;
-
-    }
-  }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_4K_3x1_EOSM(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x30f040a + reg_6804_width + (reg_6804_height << 16); 
-        case 0xC0F06824: return 0x4ca;
-        case 0xC0F06828: return 0x4ca;
-        case 0xC0F0682C: return 0x4ca;
-        case 0xC0F06830: return 0x4ca;      
-        case 0xC0F06010: return 0x45f + reg_6008;
-        case 0xC0F06008: return 0x45f050f + reg_6008 + (reg_6008 << 16);
-        case 0xC0F0600C: return 0x45f045f + reg_6008 + (reg_6008 << 16);
-        case 0xC0F06014: return 0x405 + reg_6014;
-        case 0xC0F0713c: return 0x320 + reg_713c;
-	case 0xC0F07150: return 0x300 + reg_7150;
-
-/* reset dummy reg in raw.c */
-	case 0xC0f0b13c: return 0xf;
-
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_5K_3x1_EOSM(uint32_t reg, uint32_t old_val)
-{
-
-  if (ratios == 0x1)
-  {
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x2e30504 + reg_6804_width + (reg_6804_height << 16); 
-        case 0xC0F06824: return 0x56a;
-        case 0xC0F06828: return 0x56a;
-        case 0xC0F0682C: return 0x56a;
-        case 0xC0F06830: return 0x56a;      
-        case 0xC0F06010: return 0x57b + reg_6008;
-        case 0xC0F06008: return 0x57b057b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F0600C: return 0x57b057b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F06014: return 0x4b5 + reg_6014;
-        case 0xC0F0713c: return 0x2e0 + reg_713c;
-	case 0xC0F07150: return 0x299 + reg_7150;
-
-  /* reset dummy reg in raw.c */
-	case 0xC0f0b13c: return 0xf;
-    }
-  }
-  else
-  {
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x2e50506 + reg_6804_width + (reg_6804_height << 16); 
-        case 0xC0F06824: return 0x56a;
-        case 0xC0F06828: return 0x56a;
-        case 0xC0F0682C: return 0x56a;
-        case 0xC0F06830: return 0x56a;      
-        case 0xC0F06010: return 0x57b + reg_6008;
-        case 0xC0F06008: return 0x57b057b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F0600C: return 0x57b057b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F06014: return 0x3b5 + reg_6014;
-        case 0xC0F0713c: return 0x2e4 + reg_713c;
-	case 0xC0F07150: return 0x2ef + reg_7150;
-
-/* reset dummy reg in raw.c */
-	case 0xC0f0b13c: return 0xf;
-
-    }
-  }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_4K_5x1_EOSM(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x2d7040a + reg_6804_width + (reg_6804_height << 16); 
-        case 0xC0F06824: return 0x4ca;
-        case 0xC0F06828: return 0x4ca;
-        case 0xC0F0682C: return 0x4ca;
-        case 0xC0F06830: return 0x4ca;      
-        case 0xC0F06010: return 0x50f + reg_6008;
-        case 0xC0F06008: return 0x50f050f + reg_6008 + (reg_6008 << 16);
-        case 0xC0F0600C: return 0x50f050f + reg_6008 + (reg_6008 << 16);
-        case 0xC0F06014: return 0x405 + reg_6014;
-        case 0xC0F0713c: return 0x320 + reg_713c;
-	case 0xC0F07150: return 0x300 + reg_7150;
-
-/* reset dummy reg in raw.c */
-	case 0xC0f0b13c: return 0xf;
-
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_3x3_mv1080_eosm(uint32_t reg, uint32_t old_val)
-{
-
-/* 24 fps */
-  if ((ratios == 0x1) || (ratios == 0x2))
-  {
-    switch (reg)
-    {
-        	case 0xC0F06014: return set_25fps == 0x1 ? 0xa03 - 103 + reg_6014: 0xa03 + reg_6014;
-		case 0xC0F0600c: return 0x2070207 + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return 0x2070207 + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06010: return 0x207 + reg_6008;
-    }
-  }
-
-    switch (reg)
-    {
-        	case 0xC0F06804: return 0x4a701d4 + reg_6804_width + (reg_6804_height << 16); 		
-        	case 0xC0F0713c: return 0x4a7 + reg_713c;
-		case 0xC0F07150: return 0x4a0 + reg_7150;
-
-/* dummy reg for height modes eosm in raw.c */
-		case 0xC0f0b13c: return 0xa;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_mcm_mv1080_eosm(uint32_t reg, uint32_t old_val)
-{
-
-/* gets rid of the black border to the right */
-	EngDrvOutLV(0xc0f383d4, 0x4f0010 + reg_83d4);
-	EngDrvOutLV(0xc0f383dc, 0x42401c6 + reg_83dc);
-
-if ((ratios == 0x0 && x3crop == 0x0) || (ratios == 0x0 && x3crop == 0x1))
-{
-    switch (reg)
-    {
-          	case 0xC0F06804: return 0x4a601e4 + reg_6804_width + (reg_6804_height << 16); 
-        	case 0xC0F0713c: return 0x4a7 + reg_713c;
-		case 0xC0F07150: return 0x430 + reg_7150;
-    }
-}
-
-if ((ratios == 0x1 || ratios == 0x2) && x3crop == 0x0)
-{
-    switch (reg)
-    {
-          	case 0xC0F06804: return 0x4a601e4 + reg_6804_width + (reg_6804_height << 16); 
-        	case 0xC0F0713c: return 0x4a7 + reg_713c;
-		case 0xC0F07150: return 0x430 + reg_7150;
-
-/* testing above for the sake of map files */
-             // case 0xC0F06804: return 0x42401e4 + reg_6804_width + (reg_6804_height << 16); 
-             // case 0xC0F0713c: return 0x425 + reg_713c;
-	     // case 0xC0F07150: return 0x3ae + reg_7150;
-    }
-}
-
-/* x3crop 2.35:1 */
-if (ratios == 0x1 && x3crop == 0x1)
-{
-    switch (reg)
-    {
-          	case 0xC0F06804: return 0x45601e4 + reg_6804_width + (reg_6804_height << 16); 
-        	case 0xC0F0713c: return 0x457 + reg_713c;
-		case 0xC0F07150: return 0x3e0 + reg_7150;
-    }
-}
-
-/* x3crop 16:9 */
-if (ratios == 0x2 && x3crop == 0x1)
-{
-    switch (reg)
-    {
-          	case 0xC0F06804: return 0x45601e4 + reg_6804_width + (reg_6804_height << 16); 
-        	case 0xC0F0713c: return 0x457 + reg_713c;
-		case 0xC0F07150: return 0x3e0 + reg_7150;
-    }
-}
-
-
-if (set_25fps == 0x1)
-{
-    switch (reg)
-    {
-        	case 0xC0F06014: return set_25fps == 0x1 ? 0x98c - 101 + reg_6014: 0x98c + reg_6014;
-		case 0xC0F0600c: return 0x2210221 + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return 0x2210221 + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06010: return 0x221 + reg_6008;
-
-        	case 0xC0F06824: return 0x222 + reg_6824;
-        	case 0xC0F06828: return 0x222 + reg_6824;
-        	case 0xC0F0682C: return 0x222 + reg_6824;
-        	case 0xC0F06830: return 0x222 + reg_6824; 
-     }
-}
-
-    switch (reg)
-    {
-/* reset dummy reg in raw.c */
-	case 0xC0f0b13c: return 0xf;
-/* cinema cropmarks in mlv_lite.c. Detection reg */
-	case 0xc0f0b134: return ratios == 0x1 ? 0x5: 0x4;
-    }
-
-
-/* 48fps preset 1496x838(16:9). Well, not really useful. Only framing preview, lagging. Let´s keep it for future work 
-    switch (reg)
-    {         	case 0xC0F06804: return 0x36601a8 + reg_6804_width + (reg_6804_height << 16); 
-        	case 0xC0F0713c: return 0x366 + reg_713c;
-		case 0xC0F07150: return 0x300 + reg_7150;
-
-        	case 0xC0F06014: return 0x4fc + reg_6014;
-		case 0xC0F0600c: return 0x2090209 + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return 0x2090209 + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06010: return 0x209 + reg_6008;
-
-        	case 0xC0F06824: return 0x206 + reg_6824;
-        	case 0xC0F06828: return 0x206 + reg_6824;
-        	case 0xC0F0682C: return 0x206 + reg_6824;
-        	case 0xC0F06830: return 0x206 + reg_6824; 
-    }
-*/
-
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_3x3_48fps_eosm(uint32_t reg, uint32_t old_val)
-{
-
-    if (!is_720p())
-    {
-        /* 1080p not patched in 3x3 */
-        return 0;
-    }
-
-  if ((ratios != 0x1) && (ratios != 0x2))
-  {
-    switch (reg)
-    {
-        	case 0xC0F06804: return 0x3ef01d4 + reg_6804_width + (reg_6804_height << 16); 		
-        	case 0xC0F0713c: return 0x3e1 + reg_713c; 
-		case 0xC0F07150: return 0x3dc + reg_7150; 
-
-	     /* 46 fps */
-      	     	case 0xC0F06014: return 0x525 + reg_6014;
- 
-		case 0xC0F0600c: return 0x20f020f + reg_6008 + (reg_6008 << 16); 
-		case 0xC0F06008: return 0x20f020f + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06010: return 0x20f + reg_6008;
-
-		case 0xC0F06824: return 0x206 + reg_6824;
-		case 0xC0F06828: return 0x206 + reg_6824;
-		case 0xC0F0682c: return 0x206 + reg_6824;
-		case 0xC0F06830: return 0x206 + reg_6824;
-
-/* dummy reg for height modes eosm in raw.c */
-		case 0xC0f0b13c: return 0xb;
-    }
-  }
-
-  if (ratios == 0x1)
-  {
-    switch (reg)
-    {
-        	case 0xC0F06804: return 0x2f701d4 + reg_6804_width + (reg_6804_height << 16); 		
-        	case 0xC0F0713c: return 0x33d + reg_713c;
-		case 0xC0F07150: return 0x2fa + reg_7150;
-
-	     /* 48 fps */
-        	case 0xC0F06014: return 0x4a2 + reg_6014;
-		case 0xC0F0600c: return 0x2310231 + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return 0x2310231 + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06010: return 0x231 + reg_6008;
-
-	     /* 46 fps keep if 48fps keeps breaking
-        	case 0xC0F06014: return 0x511 + reg_6014;
-		case 0xC0F0600c: return 0x2170217 + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return 0x2170217 + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06010: return 0x217 + reg_6008; */
-
-		case 0xC0F06824: return 0x206 + reg_6824;
-		case 0xC0F06828: return 0x206 + reg_6824;
-		case 0xC0F0682c: return 0x206 + reg_6824;
-		case 0xC0F06830: return 0x206 + reg_6824;
-
-/* dummy reg for height modes eosm in raw.c */
-		case 0xC0f0b13c: return 0xe;
-    }
-  }
-
-  if (ratios == 0x2)
-  {
-    switch (reg)
-    {
-        	case 0xC0F06804: return 0x3ef01d4 + reg_6804_width + (reg_6804_height << 16); 	
-        	case 0xC0F0713c: return 0x3e3 + reg_713c; 
-		case 0xC0F07150: return 0x3dd + reg_7150;
-
-	     /* 46 fps */
-      	     	case 0xC0F06014: return 0x539 + reg_6014;
- 
-		case 0xC0F0600c: return 0x2130213 + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return 0x2130213 + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06010: return 0x213 + reg_6008;
-
-		case 0xC0F06824: return 0x206 + reg_6824;
-		case 0xC0F06828: return 0x206 + reg_6824;
-		case 0xC0F0682c: return 0x206 + reg_6824;
-		case 0xC0F06830: return 0x206 + reg_6824;
-
-/* dummy reg for height modes eosm in raw.c */
-		case 0xC0f0b13c: return 0xb;
-    }
-  }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_3x1_mv720_50fps_eosm(uint32_t reg, uint32_t old_val)
-{
-
-    switch (reg)
-    {
-        	case 0xC0F06804: return 0x2d701d4 + reg_6804_width + (reg_6804_height << 16); 		
-        	case 0xC0F0713c: return 0x2d7 + reg_713c;
-		case 0xC0F07150: return 0x2d0 + reg_7150;
-
-	     /* 50 fps */
-      	     	case 0xC0F06014: return 0x4aa + reg_6014;
-		case 0xC0F0600c: return 0x2170217 + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return 0x2170217 + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06010: return 0x217 + reg_6008;
-
-		case 0xC0F06824: return 0x206 + reg_6824;
-		case 0xC0F06828: return 0x206 + reg_6824;
-		case 0xC0F0682c: return 0x206 + reg_6824;
-		case 0xC0F06830: return 0x206 + reg_6824;
-
-	/* reset dummy reg in raw.c */
-	case 0xC0f0b13c: return 0xf;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_anamorphic_rewired_eosm(uint32_t reg, uint32_t old_val)
-{
-/* gets rid of the black border to the right */
-	EngDrvOutLV(0xc0f383d4, 0x4f0010 + reg_83d4);
-	EngDrvOutLV(0xc0f383dc, 0x42401c6 + reg_83dc);
-
-    switch (reg)
-    {
-/* Only 2.35:1 */
-		case 0xC0F06804: return 0x79f01e4 + reg_6804_width + (reg_6804_height << 16);
-
-        	case 0xC0F06014: return set_25fps == 0x1 ? 0x89e + reg_6014: 0x8a1 + reg_6014;
-		case 0xC0F0600c: return set_25fps == 0x1 ? 0x25b025b - 24 + reg_6008 + (reg_6008 << 16): 0x25b025b + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return set_25fps == 0x1 ? 0x25b025b - 24 + reg_6008 + (reg_6008 << 16): 0x25b025b + reg_6008 + (reg_6008 << 16);		 
-		case 0xC0F06010: return set_25fps == 0x1 ? 0x25b - 24 + reg_6008: 0x25b + reg_6008;
-
-        	case 0xC0F0713c: return 0x79f + reg_713c;
-
-        	case 0xC0F06824: return 0x79d + reg_6824;
-        	case 0xC0F06828: return 0x79d + reg_6824;
-        	case 0xC0F0682C: return 0x79d + reg_6824;
-        	case 0xC0F06830: return 0x79d + reg_6824; 
-
-/* dummy reg for height modes eosm in raw.c */
-		case 0xC0f0b13c: return 0xd;
-
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_anamorphic_eosm(uint32_t reg, uint32_t old_val)
-{
-
-  if (ratios == 0x1)
-  {
-    switch (reg)
-    {
-		case 0xC0F06804: return 0x79f01d4 + reg_6804_width + (reg_6804_height << 16);
-
-        	case 0xC0F06014: return 0x8ec + reg_6014;
-		case 0xC0F0600c: return set_25fps == 0x1 ? 0x2470247 - 24 + reg_6008 + (reg_6008 << 16): 0x2470247 + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return set_25fps == 0x1 ? 0x2470247 - 24 + reg_6008 + (reg_6008 << 16): 0x2470247 + reg_6008 + (reg_6008 << 16);		 
-		case 0xC0F06010: return set_25fps == 0x1 ? 0x247 - 24 + reg_6008: 0x247 + reg_6008;
-
-        	case 0xC0F0713c: return 0x797 + reg_713c;
-		case 0xC0F07150: return 0x791 + reg_7150;
-
-/* dummy reg for height modes eosm in raw.c */
-		case 0xC0f0b13c: return 0xd;
-
-    }
-
-  }
-
-  if (ratios == 0x2)
-  {
-    switch (reg)
-    {
-        	case 0xC0F06804: return 0x7ef01d4 + reg_6804_width + (reg_6804_height << 16); 
-
-        	case 0xC0F06014: return 0x95d + reg_6014;
-		case 0xC0F0600c: return set_25fps == 0x1 ? 0x22b022b - 22 + reg_6008 + (reg_6008 << 16): 0x22b022b + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return set_25fps == 0x1 ? 0x22b022b - 22 + reg_6008 + (reg_6008 << 16): 0x22b022b + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06010: return set_25fps == 0x1 ? 0x22b - 24 + reg_6008: 0x22b + reg_6008;
-
-        	case 0xC0F0713c: return 0x7ef + reg_713c;
-		case 0xC0F07150: return 0x7dd + reg_7150;
-
-/* dummy reg for height modes eosm in raw.c */
-		case 0xC0f0b13c: return 0xd;
-    }
-
-  }
-
-  if ((ratios != 0x1) && (ratios != 0x2))
-  {
-    switch (reg)
-    {
-        	case 0xC0F06804: return 0x88501c2 + reg_6804_width + (reg_6804_height << 16); 
-
-        	case 0xC0F06014: return 0x99d + reg_6014;
-		case 0xC0F0600c: return 0x21d021d + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return 0x21d021d + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06010: return 0x21d + reg_6008;
-		
-        	case 0xC0F0713c: return 0x885 + reg_713c;
-		case 0xC0F07150: return 0x880 + reg_7150;
-
-/* dummy reg for height modes eosm in raw.c */
-		case 0xC0f0b13c: return 0xd;
-    }
-
-  }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_crop_preset_off_eosm(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-/* reset height modes eosm. For raw.c */
-		case 0xC0f0b13c: return 0xf;
-    }
-
-    return 0;
-}
-
-static inline uint32_t reg_override_2520_700d(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        /* raw resolution (end line/column) */
-        /* X: (3072+140)/8 + 0x17, adjusted for 3072 in raw_rec */
-        case 0xC0F06804: return 0x5840298 + reg_6804_width + (reg_6804_height << 16); // 2520x1386  x5 Mode;
-
-        case 0xC0F06014: return 0x747 + reg_6014;
-
-        case 0xC0F0713c: return 0x5C7 + reg_713c;
-        case 0xC0F07150: return 0x59A + reg_7150;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_3K_700d(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        /* raw resolution (end line/column) */
-        /* X: (3072+140)/8 + 0x17, adjusted for 3072 in raw_rec */
-        case 0xC0F06804: return 0x5340322 + reg_6804_width + (reg_6804_height << 16); // 3072x1306  x5 Mode;
-
-        case 0xC0F06824: return 0x3ca + reg_6824;
-        case 0xC0F06828: return 0x3ca + reg_6824;
-        case 0xC0F0682C: return 0x3ca + reg_6824;
-        case 0xC0F06830: return 0x3ca + reg_6824;
-       
-        case 0xC0F06010: return 0x37b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F06008: return 0x37b037b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F0600C: return 0x37b037b + reg_6008 + (reg_6008 << 16);
-
-        case 0xC0F06014: return 0x6d7 + reg_6014;
-
-        case 0xC0F0713c: return 0x555 + reg_713c;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_3540(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        /* raw resolution (end line/column) */
-        /* X: (3072+140)/8 + 0x17, adjusted for 3072 in raw_rec */
-        case 0xC0F06804: return 0x4540398 + reg_6804_width + (reg_6804_height << 16); // 3544x1080  x5 Mode;
-
-        case 0xC0F06824: return 0x3ca + reg_6824;
-        case 0xC0F06828: return 0x3ca + reg_6824;
-        case 0xC0F0682C: return 0x3ca + reg_6824;
-        case 0xC0F06830: return 0x3ca + reg_6824;
-       
-        case 0xC0F06010: return 0x3cb + reg_6008 + (reg_6008 << 16);
-        case 0xC0F06008: return 0x3cb03cb + reg_6008 + (reg_6008 << 16);
-        case 0xC0F0600C: return 0x3cb03cb + reg_6008 + (reg_6008 << 16);
-
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_UHD_700d(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        /* raw resolution (end line/column) */
-        /* X: (3072+140)/8 + 0x17, adjusted for 3072 in raw_rec */
-        case 0xC0F06804: return 0x88d03e2 + reg_6804_width + (reg_6804_height << 16); // 3840x2160  x5 Mode;
-
-        case 0xC0F06824: return 0x4ca + reg_6824;
-        case 0xC0F06828: return 0x4ca + reg_6824;
-        case 0xC0F0682C: return 0x4ca + reg_6824;
-        case 0xC0F06830: return 0x4ca + reg_6824;
-       
-        case 0xC0F06010: return 0x43b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F06008: return 0x43b043b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F0600C: return 0x43b043b + reg_6008 + (reg_6008 << 16);
-
-        case 0xC0F06014: return 0x993 + reg_6014;
-
-        case 0xC0F0713c: return 0x8E7 + reg_713c;
-        case 0xC0F07150: return 0x8BA + reg_7150;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_4K_700d(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        /* raw resolution (end line/column) */
-        /* X: (3072+140)/8 + 0x17, adjusted for 3072 in raw_rec */
-        case 0xC0F06804: return 0xA1C0422 + reg_6804_width + (reg_6804_height << 16); // 4096x2560  x5 Mode;
-
-        case 0xC0F06824: return 0x4ca + reg_6824;
-        case 0xC0F06828: return 0x4ca + reg_6824;
-        case 0xC0F0682C: return 0x4ca + reg_6824;
-        case 0xC0F06830: return 0x4ca + reg_6824;
-       
-        case 0xC0F06010: return 0x45b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F06008: return 0x45b045b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F0600C: return 0x45b045b + reg_6008 + (reg_6008 << 16);
-
-        case 0xC0F06014: return 0xBD3 + reg_6014;
-
-        case 0xC0F0713c: return 0xA55 + reg_713c;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-
-static inline uint32_t reg_override_fullres_lv_700d(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        /* raw resolution (end line/column) */
-        /* X: (3072+140)/8 + 0x17, adjusted for 3072 in raw_rec */
-        case 0xC0F06804: return 0xcbc0538 + reg_6804_width + (reg_6804_height << 16); // 2520x1386  x5 Mode;
-		case 0xC0F06800: return 0x30010;
-
-        case 0xC0F06824: return 0x56a + reg_6824;
-        case 0xC0F06828: return 0x56a + reg_6824;
-        case 0xC0F0682C: return 0x56a + reg_6824;
-        case 0xC0F06830: return 0x56a + reg_6824;
-       
-        case 0xC0F06010: return 0x56b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F06008: return 0x56b056b + reg_6008 + (reg_6008 << 16);
-        case 0xC0F0600C: return 0x56b056b + reg_6008 + (reg_6008 << 16);
-
-        case 0xC0F06014: return 0xdcb + reg_6014;
-
-        case 0xC0F0713c: return 0xca7 + reg_713c;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-/* Values for 700D */
-static inline uint32_t reg_override_center_z_700d(uint32_t reg, uint32_t old_val)
-{
-
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x4550298 + reg_6804_width + (reg_6804_height << 16); /* 2520x1072  x5 Mode; */
-    }
-
-  if (ratios == 0x1)
-  {
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x4550298 + reg_6804_width + (reg_6804_height << 16); /* 2520x1072  x5 Mode; */
-    }
-
-  }
-
-  if (ratios == 0x2)
-  {
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x4550298 + reg_6804_width + (reg_6804_height << 16); /* 2520x1072  x5 Mode; */
-    }
-
-  }
-
-/* fps and height window */
-    switch (reg)
-    {
-        case 0xC0F0713c: return 0x455 + reg_713c;
-        case 0xC0F07150: return 0x428 + reg_7150;
-        case 0xC0F06014: return set_25fps == 0x1 ? 0x747 - 76 + reg_6014: 0x747 + reg_6014;
-/* reset dummy reg in raw.c */
-	case 0xC0f0b13c: return 0xf;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_3x3_mv1080_700d(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        /* raw resolution (end line/column) */
-        /* X: (3072+140)/8 + 0x17, adjusted for 3072 in raw_rec */
-        case 0xC0F06804: return 0x4a601d4 + reg_6804_width + (reg_6804_height << 16); 
-
-        case 0xC0F06014: return 0x7cf + reg_6014;
-		case 0xC0F0600c: return 0x27f027f + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return 0x27f027f + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06010: return 0x27f + reg_6008 + (reg_6008 << 16);
-		
-		case 0xC0F37014: return 0xe;
-
-        case 0xC0F0713c: return 0x4a7 + reg_713c;
-		case 0xC0F07150: return 0x475 + reg_7150;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_anamorphic_700d(uint32_t reg, uint32_t old_val)
-{
-
-  if (ratios == 0x1)
-  {
-    switch (reg)
-    {
-		case 0xC0F06804: return 0x79f01d4 + reg_6804_width + (reg_6804_height << 16);
-
-        	case 0xC0F06014: return 0x8ec + reg_6014;
-		case 0xC0F0600c: return set_25fps == 0x1 ? 0x2470247 - 24 + reg_6008 + (reg_6008 << 16): 0x2470247 + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return set_25fps == 0x1 ? 0x2470247 - 24 + reg_6008 + (reg_6008 << 16): 0x2470247 + reg_6008 + (reg_6008 << 16);		 
-		case 0xC0F06010: return set_25fps == 0x1 ? 0x247 - 24 + reg_6008: 0x247 + reg_6008;
-
-        	case 0xC0F0713c: return 0x797 + reg_713c;
-		case 0xC0F07150: return 0x791 + reg_7150;
-    }
-
-  }
-
-  if (ratios == 0x2)
-  {
-    switch (reg)
-    {
-        	case 0xC0F06804: return 0x7ef01d4 + reg_6804_width + (reg_6804_height << 16); 
-
-        	case 0xC0F06014: return 0x95d + reg_6014;
-		case 0xC0F0600c: return set_25fps == 0x1 ? 0x22b022b - 22 + reg_6008 + (reg_6008 << 16): 0x22b022b + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return set_25fps == 0x1 ? 0x22b022b - 22 + reg_6008 + (reg_6008 << 16): 0x22b022b + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06010: return set_25fps == 0x1 ? 0x22b - 24 + reg_6008: 0x22b + reg_6008;
-
-        	case 0xC0F0713c: return 0x7ef + reg_713c;
-		case 0xC0F07150: return 0x7dd + reg_7150;
-    }
-
-  }
-
-  if ((ratios != 0x1) && (ratios != 0x2))
-  {
-    switch (reg)
-    {
-        	case 0xC0F06804: return 0x88501c2 + reg_6804_width + (reg_6804_height << 16); 
-
-        	case 0xC0F06014: return 0x99d + reg_6014;
-		case 0xC0F0600c: return 0x21d021d + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return 0x21d021d + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06010: return 0x21d + reg_6008;
-		
-        	case 0xC0F0713c: return 0x885 + reg_713c;
-		case 0xC0F07150: return 0x880 + reg_7150;
-    }
-
-  }
-
-
-/* To be tested and refined 
-    switch (reg)
-    {
-        	case 0xC0F06804: return 0x88501b2 + reg_6804_width + (reg_6804_height << 16); 
-
-        	case 0xC0F06014: return 0x99d + reg_6014;
-		case 0xC0F0600c: return 0x21d021d + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06008: return 0x21d021d + reg_6008 + (reg_6008 << 16);
-		case 0xC0F06010: return 0x21d + reg_6008;
-		
-        	case 0xC0F0713c: return 0x885 + reg_713c;
-		case 0xC0F07150: return 0x880 + reg_7150;
-    }
-*/
-
-    return reg_override_bits(reg, old_val);
-}
-
-/* Values for 6D */
-static inline uint32_t reg_override_HD100_6D(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        /* raw resolution (end line/column) */
-        /* case 0xC0F06804: return 0x33f01ec; // 1832 x 869 6d; */
-        case 0xC0F06804: return 0x1a601c8;
-        
-        case 0xC0F08184: return 0x1;
-        case 0xC0F08188: return 0x1;
-        case 0xC0F08194: return 0x1;
-        case 0xC0F08198: return 0x1;
-        
-        case 0xC0F06824: return 0x1da;
-        case 0xC0F06828: return 0x1da;
-        case 0xC0F0682C: return 0x1da;
-        case 0xC0F06830: return 0x1da;
-       
-        case 0xC0F06010: return 0x1dc;
-        case 0xC0F06008: return 0x1dc01dc;
-        case 0xC0F0600C: return 0x1dc01dc;
-
-        case 0xC0F06014: return 0x217;
-        /*case 0xC0F06014: return 0x3df; for 50fps in 720p mode*/
-        /* case 0xC0F06014: return 0x561; for 36 fps */
-        /* case 0xC0F06014: return 0x588; for 35fps */
-
-        case 0xC0F0713c: return 0x1a7; // Same as 6804?; */
-        case 0xC0F07150: return 0x151; // change with vertical res change - 6804->664 by default value for 7150 = 268 */
-        /*case 0xC0F0713c: return 0x384;*/
-        /*case 0xC0F07150: return 0x383;*/
-
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-//1688x560 at 75fps
-static inline uint32_t reg_override_HD75_6D(uint32_t reg, uint32_t old_val)
-{
-    
-//        EngDrvOutLV(0xc0f38024, 0x24c01bb+delta_head3); // fixes Canon liveview
-
-//EngDrvOutLV(0xc0f37a70, 0x24c0377);
-//EngDrvOutLV(0xc0f37b8c, 0x24c0377);
-//EngDrvOutLV(0xc0f37ad0, 0x24c0377);
-    
-    switch (reg)
-    {
-        /* raw resolution (end line/column) */
-        case 0xC0F06804: return 0x24e01c8;
-        
-        case 0xC0F08184: return 0x1;
-        case 0xC0F08188: return 0x1;
-        case 0xC0F08194: return 0x1;
-        case 0xC0F08198: return 0x1;
-//        case 0xC0F081dc: return 0x378;
-        
-        
-//        case 0xC0F09008: return 0x24c0377+delta_head3;
-        
-        
-        case 0xC0F06824: return 0x1da;
-        case 0xC0F06828: return 0x1da;
-        case 0xC0F0682C: return 0x1da;
-        case 0xC0F06830: return 0x1da;
-       
-        case 0xC0F06010: return 0x1dc;
-        case 0xC0F06008: return 0x1dc01dc;
-        case 0xC0F0600C: return 0x1dc01dc;
-
-        case 0xC0F06014: return 0x2cb;
-
-        case 0xC0F0713c: return 0x24e; // Same as 6804?; */
-        case 0xC0F07150: return 0x151; // change with vertical res change - 6804->664 by default value for 
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-//6d_1824x818 50fps
-static inline uint32_t reg_override_HD50_6D(uint32_t reg, uint32_t old_val)
-{
-    
-    EngDrvOutLV(0xc0f38024, 0x34f01dd); // fixes Canon liveview
-    
-    switch (reg)
-        {
-        /* raw resolution (end line/column) */
-        case 0xC0F06804: return 0x35101ea; // 1832 x 869 6d; */
-
-        case 0xC0F06824: return 0x201;
-        case 0xC0F06828: return 0x201;
-        case 0xC0F0682C: return 0x201;
-        case 0xC0F06830: return 0x201;
-       
-        case 0xC0F06010: return 0x203;
-        case 0xC0F06008: return 0x2030203;
-        case 0xC0F0600C: return 0x2030203;
-
-        case 0xC0F06014: return 0x3df;
-
-        case 0xC0F0713c: return 0x34f;
-        case 0xC0F07150: return 0x34f;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-//6D 1616x2048 1x3 25fps
-static inline uint32_t reg_override_1x3_6D(uint32_t reg, uint32_t old_val)
-{
-//    EngDrvOutLV(0xc0f38024, 0x2aa027b + delta_Levas1); //try fixing liveview, can't get it right in this mode
-    
-
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x81e01b4; // 0x83a0154 = 1232x2076
-//        case 0xC0F08184: return 0x821;
-//        case 0xC0F08188: return 0xc13;   //a13
-//        case 0xC0F08194: return 0xc13;   //a13
-//        case 0xC0F08198: return 0xc13;   //a13
-
-        case 0xC0F06824: return 0x1d3;
-        case 0xC0F06828: return 0x1d3;
-        case 0xC0F0682C: return 0x1d3;
-        case 0xC0F06830: return 0x1d3;
-       
-        case 0xC0F06010: return 0x1d3;
-        case 0xC0F06008: return 0x1d301d3;
-        case 0xC0F0600C: return 0x1d301d3;
-        
-        case 0xC0F06014: return 0x88b; //25 fps for 3x1 8a3
-
-        case 0xC0F0713c: return 0x815;
-        case 0xC0F07150: return 0x815;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-//6d 1640 x 2156 24 fps
-static inline uint32_t reg_override_1x3_24FPS_6D(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        /* raw resolution (end line/column) */
-        case 0xC0F06804: return 0x88a01ba; // 1640 x 2144 24 fps
-
-        case 0xC0F06824: return 0x1ce;
-        case 0xC0F06828: return 0x1ce;
-        case 0xC0F0682C: return 0x1ce;
-        case 0xC0F06830: return 0x1ce;
-       
-        case 0xC0F06010: return 0x1d0;
-        case 0xC0F06008: return 0x1d001d0;
-        case 0xC0F0600C: return 0x1d001d0;
-        
-        case 0xC0F06014: return 0x8F7; //24 fps for 3x1
-
-        case 0xC0F0713c: return 0x881;
-        case 0xC0F07150: return 0x881;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-//6D 1616x2048 1x3 25fps NightVision
-static inline uint32_t reg_override_1832x1030_6D(uint32_t reg, uint32_t old_val)
-{
-
-//                EngDrvOutLV(0xc0f38024, 0x4e301dd);
-//                
-//    switch (reg)
-//    {
-
-//        case 0xC0F06804: return 0x4e501ea; // fix for 1832x1030
-
-//        case 0xC0F06804: return 0x81e01b4; // 0x83a0154 = 1232x2076
-//        case 0xC0F08184: return 0x821;
-//        case 0xC0F08188: return 0xc13;   //a13
-//        case 0xC0F08194: return 0xc13;   //a13
-//        case 0xC0F08198: return 0xc13;   //a13
-//        case 0xC0F06824: return 0x1d3;
-//        case 0xC0F06828: return 0x1d3;
-//        case 0xC0F0682C: return 0x1d3;
-//        case 0xC0F06830: return 0x1d3;
-//        case 0xC0F06010: return 0x1d3;
-//        case 0xC0F06008: return 0x1d301d3;
-//        case 0xC0F0600C: return 0x1d301d3;
-//        case 0xC0F06014: return 0x88b; //25 fps for 3x1 8a3
-//        case 0xC0F0713c: return 0x815;
-//        case 0xC0F07150: return 0x815;
-//    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-//6D - 2688 x 1288 at 25fps
-static inline uint32_t reg_override_2K_6D(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        /* raw resolution (end line/column) */
-        /* X: (3072+140)/8 + 0x17, adjusted for 3072 in raw_rec */
-        case 0xC0F06804: return 0x52702c0; // 2688x1296_25fps x5 Mode;
-
-        case 0xC0F06824: return 0x2d8;
-        case 0xC0F06828: return 0x2d8;
-        case 0xC0F0682C: return 0x2d8;
-        case 0xC0F06830: return 0x2d8;
-       
-        case 0xC0F06010: return 0x2da;
-        case 0xC0F06008: return 0x2da02da;       // 729dec
-        case 0xC0F0600C: return 0x2da02da;
-
-        /*case 0xC0F06014: return 0x5b4; for 24fps */ 
-        case 0xC0F06014: return 0x577; /*  for 25 fps  */  // 1399dec
-
-        case 0xC0F0713c: return 0x528;
-        case 0xC0F07150: return 0x51d;
-       
-    }
- 
-    return reg_override_bits(reg, old_val);
-}
-
-//6D - 1x3 pixel readout presets
-static inline uint32_t reg_override_1_3_pixel_readout_crop_presets_6d(uint32_t reg, uint32_t old_val)
-
-{
-
-            if (Horizontal_Res_1_3 > 5495 ) // fix for selectable resolution in raw video menu - without this 5488 is max selectable
-            {
-                SelectableResolutionFix = 2;
-                EngDrvOutLV(0xc0f38024, 0x4e301df - SelectableResolutionFix ) ;
-            }
-           if (Horizontal_Res_1_3 < 5496) // fix for selectable resolution in raw video menu
-            {
-                SelectableResolutionFix = 0;
-            }
-             
-
-
-
-       switch (reg)
-       {
-
-           case 0xC0F06804: return 0x5be02a0 - SelectableResolutionFix + (((((Horizontal_Res_1_3/3) - 2560)/4)/4)*4)  + ((((Vertical_Res_1_3 - 1440)/4)*4) << 16) ;
-
-           case 0xC0F06824: return 0x2b0 + (((Horizontal_Res_1_3/3) - 2560)/4);
-           case 0xC0F06828: return 0x2b0 + (((Horizontal_Res_1_3/3) - 2560)/4);
-           case 0xC0F0682C: return 0x2b0 + (((Horizontal_Res_1_3/3) - 2560)/4);
-           case 0xC0F06830: return 0x2b0 + (((Horizontal_Res_1_3/3) - 2560)/4);
-
-           case 0xC0F06010: return 0x2b5 + (((Horizontal_Res_1_3/3) - 2560)/4);
-           case 0xC0F06008: return 0x2b502b5 + (((Horizontal_Res_1_3/3) - 2560)/4) + (((Horizontal_Res_1_3 - 2560)/4) << 16);/*  for dec 690*/
-           case 0xC0F0600C: return 0x2b502b5 + (((Horizontal_Res_1_3/3) - 2560)/4) + (((Horizontal_Res_1_3 - 2560)/4) << 16);
-
-           case 0xC0F06014: return 0x603 + (((Vertical_Res_1_3 - 1440)/4)*4) + SafetyMargin_1_3; /*  dec 1543*/
-
-           case 0xC0F0713c: return 0x5b8 + (((Vertical_Res_1_3 - 1440)/4)*4) + Head_3_timer_offset_1_3;        //5b8 works best for 5472
-           case 0xC0F07150: return 0x5b8 + (((Vertical_Res_1_3 - 1440)/4)*4) + Head_4_timer_offset_1_3;        //5b7 works best for 5472
-
-       }
-
-    return reg_override_bits(reg, old_val);
-}
-
-//6D - 3840 x 2160 at 10fps
-static inline uint32_t reg_override_3840x2160_6D(uint32_t reg, uint32_t old_val)
-{
-
-//        EngDrvOutLV(0xc0f38024, 0x86f03f0 - delta_Levas2); //fixes liveview - not correct framing, but working liveview
-//        EngDrvOutLV(0xc0f383dc, 0x88f03e0 + delta_Levas2);
-
-//default in 5x zoom 0x3db02b3
-
-//        EngDrvOutLV(0xc0f38024, 0x88f03d3 + delta_head4); //fixes liveview - not correct framing, but working liveview
-
-    switch (reg)
-    {
-        case 0xC0F06804: return 0x88f03e0; // UHD for 6d
-
-        case 0xC0F06824: return 0x3f5;
-        case 0xC0F06828: return 0x3f5;
-        case 0xC0F0682C: return 0x3f5;
-        case 0xC0F06830: return 0x3f5;
-       
-        case 0xC0F06010: return 0x3f7;
-        case 0xC0F06008: return 0x3f703f7;
-        case 0xC0F0600C: return 0x3f703f7;
-
-        case 0xC0F06014: return 0x9d7;
-
-//        case 0xC0F0713c: return 0x88f;
-        case 0xC0F0713c: return 0x988;
-        case 0xC0F07150: return 0x98b;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_4K_6D(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        /* raw resolution (end line/column)*/ 
-        /* 6804 = 5bf04b0 = 4672 x 1440 raw resolution (end line/column) */
-        /* 6804 = 5bf03e0 = 3840 x 1440 raw resolution (end line/column) */
-        /* 6804 = 5bf04e0 = 4864 x 1440 raw resolution (end line/column) */
-        /* 6804 = 5bf0502 = 5000 x 1440 raw resolution (end line/column) */
-        /* 6814 -> 5f0 -> 16.56fps(end line/column) Corrupted frames*/
-        /* 6814 -> 610 -> 16.224fps(end line/column) NOcorrupted frames*/
-        /* 6008 -> 3f7 -> 16.56fps(end line/column)  2a1 for 25fps 16:9 2.5K ?*/
-        /*MAX about 6014=610 6008=3f7 6804 = 5bf03e0 at 16.2fps*/
-
-        //case 0xC0F06804: return 0x88f03e0; // UHD for 6d
-
-        //case 0xC0F06824: return 0x3f5;
-        //case 0xC0F06828: return 0x3f5;
-        //case 0xC0F0682C: return 0x3f5;
-        //case 0xC0F06830: return 0x3f5;
-       
-        //case 0xC0F06010: return 0x3f7;
-        //case 0xC0F06008: return 0x3f703f7;
-        //case 0xC0F0600C: return 0x3f703f7;
-
-        //case 0xC0F06014: return 0x9d7;
-
-        //case 0xC0F0713c: return 0x88f;
-        /*case 0xC0F07150: return 0xe32;*/
-        //Werkt niet, wordt overruled door raw.c   case 0xC0F37014: return 0x12;
-        
-        
-        
-        
-        
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-static inline uint32_t reg_override_5K_6D(uint32_t reg, uint32_t old_val)
-{
-    switch (reg)
-    {
-        /* raw resolution (end line/column) */
-        case 0xC0F06804: return 0x2800520; // 5472x3604 5x zoom;
-
-        case 0xC0F06824: return 0x535;
-        case 0xC0F06828: return 0x535;
-        case 0xC0F0682C: return 0x535;
-        case 0xC0F06830: return 0x535;
-       
-        case 0xC0F06010: return 0x537;
-        case 0xC0F06008: return 0x5370537;
-        case 0xC0F0600C: return 0x5370537;
-
-        case 0xC0F06014: return 0x2fe; //8fb;
-
-        case 0xC0F0713c: return 0x280;
-        case 0xC0F07150: return 0x27f;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-//6D 5120x2880 6fps 
-static inline uint32_t reg_override_5120x2880_6D(uint32_t reg, uint32_t old_val)
-{
-//    EngDrvOutLV(0xc0f38024, 0x4dc0569); //fixes liveview - not correct framing, but working liveview
-
-    switch (reg)
-    {
-        /* raw resolution (end line/column) */
-        case 0xC0F06804: return 0xc1e0520; // 5120x2880  5x zoom
-
-        case 0xC0F06824: return 0x534;
-        case 0xC0F06828: return 0x534;
-        case 0xC0F0682C: return 0x534;
-        case 0xC0F06830: return 0x534;
-       
-        case 0xC0F06010: return 0x536;
-        case 0xC0F06008: return 0x5360536;      //for 5fps 0x53a
-        case 0xC0F0600C: return 0x5360536;
-
-        case 0xC0F06014: return 0xc7b;  // for 5fps eef
-
-        case 0xC0F0713c: return 0xc2c;
-        case 0xC0F07150: return 0xc2d;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-//6D 5464x3072 2.5fps 
-static inline uint32_t reg_override_FullRes_6D(uint32_t reg, uint32_t old_val)
-{
-//    EngDrvOutLV(0xc0f38024, 0x4dc0569); //fixes liveview - not correct framing, but working liveview
-
-    switch (reg)
-    {
-        /* raw resolution (end line/column) */
-        case 0xC0F06804: return 0xc1e0576; // 5472x3078 5x zoom;  c24
-
-        case 0xC0F06824: return 0x58d;
-        case 0xC0F06828: return 0x58d;
-        case 0xC0F0682C: return 0x58d;
-        case 0xC0F06830: return 0x58d;
-       
-        case 0xC0F06010: return 0x58f;
-        case 0xC0F06008: return 0x58f058f;
-        case 0xC0F0600C: return 0x58f058f;
-
-        case 0xC0F06014: return 0x1c16; // for 2fps use 0x231c for 5.6 fps 0xc7f;
-
-        case 0xC0F0713c: return 0xc1d;
-        case 0xC0F07150: return 0xc01;
-    }
-
-    return reg_override_bits(reg, old_val);
-}
-
-//6D - 1_on_1_pixel_readout_crop_presets at 24fps
-static inline uint32_t reg_override_1_on_1_pixel_readout_crop_presets_6D(uint32_t reg, uint32_t old_val)
-{   //was 5910293
-
-
-    if (Horizontal_Res_1_1 > 1839) // must be 1839
-    {
-        if (Horizontal_Res_1_1 < 2891) // Above - corrupted frames with liveview fix
-        {
-            if (Vertical_Res_1_1 > 907) // Below - corrupted frames with liveview fix
-            {
-                EngDrvOutLV(0xc0f38024, 0x4dc0293 + ((((Horizontal_Res_1_1 - 2560)/4)/4)*4)) ;
-            }
-        }
-    }
-    
-            if (Horizontal_Res_1_1 > 5495 ) // fix for selectable resolution in raw video menu - without this 5488 is max selectable
-            {
-                SelectableResolutionFix = 2;
-            }
-           if (Horizontal_Res_1_1 < 5496) // fix for selectable resolution in raw video menu
-            {
-                SelectableResolutionFix = 0;
-            }
-             
-       switch (reg)
-       {
-
-
-           case 0xC0F06804: return 0x5be02a0 + SelectableResolutionFix + ((((Horizontal_Res_1_1 - 2560)/4)/4)*4)  + ((((Vertical_Res_1_1 - 1440)/4)*4) << 16) ;
-
-           case 0xC0F06824: return 0x2b0 + ((Horizontal_Res_1_1 - 2560)/4);
-           case 0xC0F06828: return 0x2b0 + ((Horizontal_Res_1_1 - 2560)/4);
-           case 0xC0F0682C: return 0x2b0 + ((Horizontal_Res_1_1 - 2560)/4);
-           case 0xC0F06830: return 0x2b0 + ((Horizontal_Res_1_1 - 2560)/4);
-
-           case 0xC0F06010: return 0x2b5 + ((Horizontal_Res_1_1 - 2560)/4);
-           case 0xC0F06008: return 0x2b502b5 + ((Horizontal_Res_1_1 - 2560)/4) + (((Horizontal_Res_1_1 - 2560)/4) << 16);/*  for dec 690*/
-           case 0xC0F0600C: return 0x2b502b5 + ((Horizontal_Res_1_1 - 2560)/4) + (((Horizontal_Res_1_1 - 2560)/4) << 16);
-
-           case 0xC0F06014: return 0x603 + (((Vertical_Res_1_1 - 1440)/4)*4) + SafetyMargin_1_1; /*  dec 1543*/
-
-           case 0xC0F0713c: return 0x5b8 + (((Vertical_Res_1_1 - 1440)/4)*4) + Head_3_timer_offset_1_1;        //5b8 works best for 5472
-           case 0xC0F07150: return 0x5b8 + (((Vertical_Res_1_1 - 1440)/4)*4) + Head_4_timer_offset_1_1;        //5b7 works best for 5472
-
-       }
-
-    return reg_override_bits(reg, old_val);
-}
-
-//6D - 2560x1440 at 24fps
-static inline uint32_t reg_override_2560x1440_6D(uint32_t reg, uint32_t old_val)
-{
-        EngDrvOutLV(0xc0f38024, 0x5910293); //fixes liveview - not correct framing, but working liveview
-
-       switch (reg)
-       {
-           case 0xC0F06804: return 0x5bf02a0; // 2560x1440 x5 Mode;
-
-           case 0xC0F06824: return 0x2b0;
-           case 0xC0F06828: return 0x2b0;
-           case 0xC0F0682C: return 0x2b0;
-           case 0xC0F06830: return 0x2b0;
-
-           case 0xC0F06010: return 0x2b5;
-           case 0xC0F06008: return 0x2b502b5;/*  for dec 690*/
-           case 0xC0F0600C: return 0x2b502b5;
-
-           case 0xC0F06014: return 0x603; /*  dec 1543*/
-
-           case 0xC0F0713c: return 0x5b4;
-           case 0xC0F07150: return 0x5b4;
-       
-       }
-
-    return reg_override_bits(reg, old_val);
-}
-
-
-//6D - 3072x1728 at 16fps
-static inline uint32_t reg_override_3072x1728_6D(uint32_t reg, uint32_t old_val)
-{
-
-//        EngDrvOutLV(0xc0f38024, 0x3db0313 + delta_Levas1); //fixes liveview - not correct framing, but working liveview
-
-
-//        EngDrvOutLV(0xc0f383d4, 0xa200bf);
-//        EngDrvOutLV(0xc0f383dc, 0x48b020e + delta_Levas1);
-
-       switch (reg)
-       {
-           case 0xC0F06804: return 0x6df0320; // 3072x1728x16fps x5 Mode;
-
-           case 0xC0F06824: return 0x336;
-           case 0xC0F06828: return 0x336;
-           case 0xC0F0682C: return 0x336;
-           case 0xC0F06830: return 0x336;
-
-           case 0xC0F06010: return 0x338;
-           case 0xC0F06008: return 0x3380338;/*  dec 818*/
-           case 0xC0F0600C: return 0x3380338;
-
-           case 0xC0F06014: return 0x793; /*  dec */
-
-           case 0xC0F0713c: return 0x73d;
-           case 0xC0F07150: return 0x73d;
-       
-       }
-
-    return reg_override_bits(reg, old_val);
-}
-
-//6D - 2488x1400 at 25fps
-static inline uint32_t reg_override_HD2_6D(uint32_t reg, uint32_t old_val)
-{
-        EngDrvOutLV(0xc0f38024, 0x5910281); //fixes liveview - not correct framing, but working liveview
-
-       switch (reg)
-       {
-           case 0xC0F06804: return 0x597028e; // 2488x1400_25fps x5 Mode;
-//           case 0xC0F06804: return 0x593028c; // 2480x1396_25fps x5 Mode;
-
-           case 0xC0F06824: return 0x2a2;
-           case 0xC0F06828: return 0x2a2;
-           case 0xC0F0682C: return 0x2a2;
-           case 0xC0F06830: return 0x2a2;
-
-           case 0xC0F06010: return 0x2a6;
-           case 0xC0F06008: return 0x2a602a6;/*  for 25 fps  dec677*/
-           case 0xC0F0600C: return 0x2a602a6;
-
-           case 0xC0F06014: return 0x5e3; /*  for 25 fps  dec1509*/
-
-           case 0xC0F0713c: return 0x592;
-           case 0xC0F07150: return 0x593;
-
-//           case 0xC0F0713c: return 0x594;
-//           case 0xC0F07150: return 0x55f;
-       
-       }
-
-    return reg_override_bits(reg, old_val);
-}
-
 static inline uint32_t reg_override_zoom_fps(uint32_t reg, uint32_t old_val)
 {
     /* attempt to reconfigure the x5 zoom at the FPS selected in Canon menu */
@@ -5234,42 +1344,6 @@ static inline uint32_t reg_override_zoom_fps(uint32_t reg, uint32_t old_val)
         (video_mode_fps == 60) ? 1540 :
                                    -1 ;
 
-/* if changing bitdepth */
-  if (bitdepth == 0x1)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x6060606;
-    }
-  }
-
-  if (bitdepth == 0x2)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x5050505;
-    }
-  }
-
-  if (bitdepth == 0x3)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x4040404;
-    }
-  }
-  if (bitdepth == 0x4)
-  {
-    switch (reg)
-    {
-	/* correct liveview brightness */
-	case 0xC0F42744: return 0x2020202;
-    }
-  }
-
     return reg_override_fps_nocheck(reg, timerA, timerB, old_val);
 }
 
@@ -5278,7 +1352,7 @@ static int engio_vidmode_ok = 0;
 static void * get_engio_reg_override_func()
 {
     uint32_t (*reg_override_func)(uint32_t, uint32_t) = 
-        (crop_preset == CROP_PRESET_3X)         ? reg_override_mv1080_mv720p     : /* fixme: corrupted image */
+      //(crop_preset == CROP_PRESET_3X)         ? reg_override_top_bar     : /* fixme: corrupted image */
         (crop_preset == CROP_PRESET_3X_TALL)    ? reg_override_3X_tall    :
         (crop_preset == CROP_PRESET_3x3_1X)     ? reg_override_3x3_tall   :
         (crop_preset == CROP_PRESET_3x3_1X_48p) ? reg_override_3x3_48p    :
@@ -5288,72 +1362,6 @@ static void * get_engio_reg_override_func()
         (crop_preset == CROP_PRESET_40_FPS)     ? reg_override_40_fps     :
         (crop_preset == CROP_PRESET_FULLRES_LV) ? reg_override_fullres_lv :
         (crop_preset == CROP_PRESET_CENTER_Z)   ? reg_override_zoom_fps   :
-	(crop_preset == CROP_PRESET_1x3)        ? reg_override_1x3 :
-	(crop_preset == CROP_PRESET_1x3_17fps)  ? reg_override_1x3_17fps :
-        (crop_preset == CROP_PRESET_mv1080_mv720p)    ? reg_override_mv1080_mv720p  :
-        (crop_preset == CROP_PRESET_mv1080p_mv720p_100D)    ? reg_override_3xcropmode_100d  :
-        (crop_preset == CROP_PRESET_3xcropmode_100D)    ? reg_override_3xcropmode_100d  :
-        (crop_preset == CROP_PRESET_2K_100D)    ? reg_override_2K_100d         :    
-        (crop_preset == CROP_PRESET_3K_100D)    ? reg_override_3K_100d         : 
-        (crop_preset == CROP_PRESET_4K_100D)    ? reg_override_4K_100d         :
-        (crop_preset == CROP_PRESET_4K_3x1_100D) 	     ? reg_override_4K_3x1_100D        :
-        (crop_preset == CROP_PRESET_5K_3x1_100D) 	     ? reg_override_5K_3x1_100D        :
-        (crop_preset == CROP_PRESET_1080K_100D)	     ? reg_override_1080p_100d      :
-        (crop_preset == CROP_PRESET_anamorphic_rewired_100D) ? reg_override_anamorphic_rewired_100d        :
-        (crop_preset == CROP_PRESET_CENTER_Z_EOSM) ? reg_override_center_z_eosm        :
-        (crop_preset == CROP_PRESET_2K_EOSM)         ? reg_override_2K_eosm         :   
-        (crop_preset == CROP_PRESET_2K_EOSM)         ? reg_override_2K_eosm         :    
-        (crop_preset == CROP_PRESET_3K_EOSM)         ? reg_override_3K_eosm         : 
-        (crop_preset == CROP_PRESET_4K_EOSM) 	     ? reg_override_4K_eosm         :
-        (crop_preset == CROP_PRESET_4K_3x1_EOSM) 	     ? reg_override_4K_3x1_EOSM        :
-        (crop_preset == CROP_PRESET_5K_3x1_EOSM) 	     ? reg_override_5K_3x1_EOSM        :
-        (crop_preset == CROP_PRESET_4K_5x1_EOSM) 	     ? reg_override_4K_5x1_EOSM        :
-        (crop_preset == CROP_PRESET_3x3_mv1080_EOSM) ? reg_override_3x3_mv1080_eosm        :
-        (crop_preset == CROP_PRESET_mcm_mv1080_EOSM) ? reg_override_mcm_mv1080_eosm        :
-        (crop_preset == CROP_PRESET_3x3_mv1080_48fps_EOSM) ? reg_override_3x3_48fps_eosm        :
-        (crop_preset == CROP_PRESET_3x3_mv1080_48fps_700D) ? reg_override_3x3_48fps_eosm        : //Same as for eosm?
-        (crop_preset == CROP_PRESET_3x3_mv1080_48fps_650D) ? reg_override_3x3_48fps_eosm        : //Same as for eosm?
-        (crop_preset == CROP_PRESET_3x1_mv720_50fps_EOSM) ? reg_override_3x1_mv720_50fps_eosm        :
-        (crop_preset == CROP_PRESET_anamorphic_rewired_EOSM) ? reg_override_anamorphic_rewired_eosm        : 
-        (crop_preset == CROP_PRESET_anamorphic_EOSM) ? reg_override_anamorphic_eosm        : 
-        (crop_preset == CROP_PRESET_3x3_1X_EOSM)    ? reg_override_mv1080_mv720p  :
-        (crop_preset == CROP_PRESET_3x3_1X_100D)    ? reg_override_mv1080_mv720p  :
-        (crop_preset == CROP_PRESET_OFF_eosm)    ? reg_override_crop_preset_off_eosm  :
-	(crop_preset == CROP_PRESET_2520_1418_700D)       ? reg_override_2520_700d            :
-	(crop_preset == CROP_PRESET_2520_1418_650D)       ? reg_override_2520_700d            :
-	(crop_preset == CROP_PRESET_3K_700D)         ? reg_override_3K_700d         :
-	(crop_preset == CROP_PRESET_3K_650D)         ? reg_override_3K_700d         :
-	(crop_preset == CROP_PRESET_3540_700D)       ? reg_override_3540            :
-	(crop_preset == CROP_PRESET_3540_650D)       ? reg_override_3540            :
-	(crop_preset == CROP_PRESET_4K_700D)         ? reg_override_4K_700d         :
-	(crop_preset == CROP_PRESET_4K_650D)         ? reg_override_4K_700d         :
-	(crop_preset == CROP_PRESET_UHD_700D)        ? reg_override_UHD_700d        :
-	(crop_preset == CROP_PRESET_UHD_650D)        ? reg_override_UHD_700d        :
-	(crop_preset == CROP_PRESET_FULLRES_LV_700D) ? reg_override_fullres_lv_700d :
-	(crop_preset == CROP_PRESET_FULLRES_LV_650D) ? reg_override_fullres_lv_700d :
-	(crop_preset == CROP_PRESET_3x3_mv1080_700D) ? reg_override_3x3_mv1080_700d     :
-	(crop_preset == CROP_PRESET_3x3_mv1080_650D) ? reg_override_3x3_mv1080_700d     :
-        (crop_preset == CROP_PRESET_anamorphic_700D) ? reg_override_anamorphic_700d        :
-        (crop_preset == CROP_PRESET_anamorphic_650D) ? reg_override_anamorphic_700d        :
-        (crop_preset == CROP_PRESET_CENTER_Z_700D) ? reg_override_center_z_700d        : 
-        (crop_preset == CROP_PRESET_CENTER_Z_650D) ? reg_override_center_z_700d        :
-        (crop_preset == CROP_PRESET_HD100_6D)      ? reg_override_HD100_6D      :
-        (crop_preset == CROP_PRESET_HD75_6D)       ? reg_override_HD75_6D       :
-        (crop_preset == CROP_PRESET_HD50_6D)       ? reg_override_HD50_6D       :
-        (crop_preset == CROP_PRESET_1x3_6D)        ? reg_override_1x3_6D        :
-        (crop_preset == CROP_PRESET_1832x1030_6D) ? reg_override_1832x1030_6D :
-        (crop_preset == CROP_PRESET_1x3_24FPS_6D)  ? reg_override_1x3_24FPS_6D  :
-        (crop_preset == CROP_PRESET_2K_6D)         ? reg_override_2K_6D         :
-        (crop_preset == CROP_PRESET_1_3_pixel_readout_crop_presets_6d)   ? reg_override_1_3_pixel_readout_crop_presets_6d   :
-        (crop_preset == CROP_PRESET_1_on_1_pixel_readout_crop_presets_6D)  ? reg_override_1_on_1_pixel_readout_crop_presets_6D  :
-        (crop_preset == CROP_PRESET_2560x1440_6D)  ? reg_override_2560x1440_6D  :
-        (crop_preset == CROP_PRESET_3072x1728_6D)  ? reg_override_3072x1728_6D  :
-        (crop_preset == CROP_PRESET_3840x2160_6D)  ? reg_override_3840x2160_6D  :
-        (crop_preset == CROP_PRESET_5120x2880_6D)  ? reg_override_5120x2880_6D  :
-        (crop_preset == CROP_PRESET_4K_6D)         ? reg_override_4K_6D         :
-        (crop_preset == CROP_PRESET_5K_6D)         ? reg_override_5K_6D         :
-        (crop_preset == CROP_PRESET_FullRes_6D)    ? reg_override_FullRes_6D    :
-        (crop_preset == CROP_PRESET_HD2_6D)        ? reg_override_HD2_6D        : 
                                                   0                       ;
     return reg_override_func;
 }
@@ -5376,45 +1384,16 @@ static void FAST engio_write_hook(uint32_t* regs, uint32_t* stack, uint32_t pc)
         uint32_t old = *(buf+1);
         if (reg == 0xC0F06804)
         {
-	   if (is_5D3)
-	   {
             engio_vidmode_ok = (crop_preset == CROP_PRESET_CENTER_Z)
                 ? (old == 0x56601EB)                        /* x5 zoom */
                 : (old == 0x528011B || old == 0x2B6011B);   /* 1080p or 720p */
-	   }
-	   if (is_100D)
-	   {
-       	     engio_vidmode_ok = 
-             (old == 0x45802A1) /* x5 zoom */ || (old == 0x42801ed) /* x3 digital zoom */ || (old == 0x4A701D7 || old == 0x2D801D7);   /* 1080p or 720p */
-           }
-	   if (is_EOSM)
-	   {
-	     engio_vidmode_ok = 
-             (old == 0x4540298) /* x5 zoom */ || (old == 0x42401e4) /* x3 digital zoom */ || (old == 0x4a601d4) /* 1080p */ || (old == 0x2d701d4 /* 720p */);  
-	   }
-	   if (is_700D)
-	   {
-       	     engio_vidmode_ok = 
-             (old == 0x4540298) ||/* x5 zoom */ (old == 0x4a601d4 || old == 0x2d701d4);   /* 1080p or 720p */
-           }
-	   if (is_650D)
-	   {
-	     engio_vidmode_ok = 
-             (old == 0x4540298) /* x5 zoom */ || (old == 0x42401e4) /* x3 digital zoom */ || (old == 0x4a601d4) /* 1080p */ || (old == 0x2d701d4 /* 720p */); 
-           }
-	   if (is_6D)
-	   {
-             engio_vidmode_ok = 
-             (old == 0x3dd02c0) ||/* x5 zoom */ (old == 0x4e501ec || old == 0x29801ec);   /* 1080p or 720p */
-           }
-
         }
     }
 
     if (!is_supported_mode() || !engio_vidmode_ok)
     {
         /* don't patch other video modes */
-           return;  
+        return;
     }
 
     for (uint32_t * buf = (uint32_t *) regs[0]; *buf != 0xFFFFFFFF; buf += 2)
@@ -5435,7 +1414,6 @@ static int patch_active = 0;
 
 static void update_patch()
 {
-
     if (CROP_PRESET_MENU)
     {
         /* update preset */
@@ -5450,7 +1428,6 @@ static void update_patch()
             {
                 patch_hook_function(ENGIO_WRITE, MEM_ENGIO_WRITE, engio_write_hook, "crop_rec: video timers hook");
             }
-
             patch_active = 1;
         }
     }
@@ -5486,11 +1463,9 @@ PROP_HANDLER(PROP_LV_DISPSIZE)
 
 static MENU_UPDATE_FUNC(crop_update)
 {
-    if ((CROP_PRESET_MENU && lv) && !is_100D && !is_EOSM && !is_700D && !is_650D)
+    if (CROP_PRESET_MENU && lv)
     {
-        if (CROP_PRESET_MENU == CROP_PRESET_CENTER_Z ||
-            crop_preset == CROP_PRESET_CENTER_Z_700D ||
-            crop_preset == CROP_PRESET_CENTER_Z_650D )
+        if (CROP_PRESET_MENU == CROP_PRESET_CENTER_Z)
         {
             if (lv_dispsize == 1)
             {
@@ -5519,98 +1494,21 @@ static MENU_UPDATE_FUNC(crop_update)
             }
         }
     }
-
-  if ((CROP_PRESET_MENU && lv) && (is_EOSM))
-  {
-
-    if ((lv_dispsize == 1) && 
-((CROP_PRESET_MENU == CROP_PRESET_4K_3x1_EOSM) 
-|| (CROP_PRESET_MENU == CROP_PRESET_5K_3x1_EOSM)
-|| (CROP_PRESET_MENU == CROP_PRESET_2K_EOSM)
-|| (CROP_PRESET_MENU == CROP_PRESET_3K_EOSM)
-|| (CROP_PRESET_MENU == CROP_PRESET_4K_EOSM)
-|| (CROP_PRESET_MENU == CROP_PRESET_5K_3x1_EOSM)))
-    {
-        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "This preset only works in x5 zoom");
-        return;
-    }
-
-    if ((lv_dispsize > 1) && 
-((CROP_PRESET_MENU == CROP_PRESET_3x3_mv1080_EOSM)
-|| (CROP_PRESET_MENU == CROP_PRESET_mcm_mv1080_EOSM)
-|| (CROP_PRESET_MENU == CROP_PRESET_3x3_mv1080_48fps_EOSM) 
-|| (CROP_PRESET_MENU == CROP_PRESET_3x1_mv720_50fps_EOSM)
-|| (CROP_PRESET_MENU == CROP_PRESET_anamorphic_rewired_EOSM)
-|| (CROP_PRESET_MENU == CROP_PRESET_anamorphic_EOSM)))
-    {
-        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "This preset only works in x1 movie mode");
-        return;
-    }
-
-  }
-
-  if ((CROP_PRESET_MENU && lv) && (is_100D))
-  {
-
-    if ((lv_dispsize == 1) && 
-((CROP_PRESET_MENU == CROP_PRESET_4K_3x1_100D) 
-|| (CROP_PRESET_MENU == CROP_PRESET_5K_3x1_100D)
-|| (CROP_PRESET_MENU == CROP_PRESET_2K_100D)
-|| (CROP_PRESET_MENU == CROP_PRESET_3K_100D)
-|| (CROP_PRESET_MENU == CROP_PRESET_4K_100D)
-|| (CROP_PRESET_MENU == CROP_PRESET_1080K_100D)))
-    {
-        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "This preset only works in x5 zoom");
-        return;
-    }
-  }
-
-    if (!is_720p() && ((CROP_PRESET_MENU == CROP_PRESET_3x3_1X_100D) || (CROP_PRESET_MENU == CROP_PRESET_3x3_mv1080_48fps_700D) || (CROP_PRESET_MENU == CROP_PRESET_3x3_mv1080_48fps_650D)))
-    {
-        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "This preset only works in mv720p movie mode");
-        return;
-    }
-
-    if ((lv_dispsize > 1) && 
-((CROP_PRESET_MENU == CROP_PRESET_3x3_1X_100D)
-|| (CROP_PRESET_MENU == CROP_PRESET_mv1080p_mv720p_100D)
-|| (CROP_PRESET_MENU == CROP_PRESET_anamorphic_rewired_100D)
-|| (CROP_PRESET_MENU == CROP_PRESET_3xcropmode_100D)))
-    {
-        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "This preset only works in x1 movie mode");
-        return;
-    }
 }
 
 static MENU_UPDATE_FUNC(target_yres_update)
-
 {
     MENU_SET_RINFO("from %d", max_resolutions[crop_preset][get_video_mode_index()]);
 }
 
-    static struct menu_entry crop_rec_menu[] =
-
+static struct menu_entry crop_rec_menu[] =
+{
     {
-        {
         .name       = "Crop mode",
         .priv       = &crop_preset_index,
         .update     = crop_update,
         .depends_on = DEP_LIVEVIEW,
         .children =  (struct menu_entry[]) {
-            {
-                .name   = "1x1 preset Res:",
-                .priv   = &CropReadoutPresetChoice_1_1,
-                .max    = 15,
-                .choices = CHOICES("Custom", "3072x1152@25fps", "2880x1200@25fps", "2560x1072@25fps", "2496x1404@25fps","5120x2160@8.33fps","5120x2880@6fps","5120x2880@5fps", "2560x1440@24fps", "1840x908@48fps", "2240x1260@30fps", "1664x640@60fps", "2560x1072@30fps", "2880x1200@24fps", "4096x2304@10fps", "3072x1728@16fps"),
-                .help   = "Select 1:1 pixel readout preset\n"
-            },
-            {
-                .name   = "1x3 preset Res:",
-                .priv   = &CropReadoutPresetChoice_1_3,
-                .max    = 3,
-                .choices = CHOICES("4896/3x2160@24fps", "4896/3x2040@25fps", "5496/3x1960@24fps", "5496/3x1872@25fps","Custom"), // for custom enable below
-                .help   = "Select 1:3 pixel readout preset\n"
-            },
             {
                 .name       = "Shutter range",
                 .priv       = &shutter_range,
@@ -5618,158 +1516,86 @@ static MENU_UPDATE_FUNC(target_yres_update)
                 .choices    = CHOICES("Original", "Full range"),
                 .help       = "Choose the available shutter speed range:",
                 .help2      = "Original: default range used by Canon in selected video mode.\n"
-                              "Full range: from 1/FPS to minimum exposure time allowed by hardware.",
-                .advanced = 0,
+                              "Full range: from 1/FPS to minimum exposure time allowed by hardware."
             },
             {
-                .name   = "bitdepth",
-                .priv   = &bitdepth,
-                .max    = 4,
-                .choices = CHOICES("OFF", "8 bit", "9 bit", "10 bit", "12 bit"),
-                .help   = "Alter bitdepth\n"
-            },
-            {
-                .name   = "Horizontal_Res",
-                .priv   = &Horizontal_Res_1_1,
-                .min    = 1632,
-                .max    = 5496,   //Could be 5496, but not reachable through raw menu resolution
+                .name   = "Target YRES",
+                .priv   = &target_yres,
+                .update = target_yres_update,
+                .max    = 3870,
                 .unit   = UNIT_DEC,
-                .help  = "ONLY WORKS WITH 1_on_1_pixel_readout_crop_presets preset",
-                .help2  = "Only record video in 5xzoom, remove battery if camera locks up",
-                .advanced = 0,
+                .help   = "Desired vertical resolution (only for presets with higher resolution).",
+                .help2  = "Decrease if you get corrupted frames (dial the desired resolution here).",
             },
             {
-                .name   = "Vertical_Res",
-                .priv   = &Vertical_Res_1_1,
-                .min    = 640,
-                .max    = 3670,
+                .name   = "Delta ADTG 0",
+                .priv   = &delta_adtg0,
+                .min    = -500,
+                .max    = 500,
                 .unit   = UNIT_DEC,
-                .help  = "ONLY WORKS WITH 1_on_1_pixel_readout_crop_presets preset",
-                .help2  = "Only record video in 5xzoom, remove battery if camera locks up",
-                .advanced = 0,
-            },
-            {
-                .name   = "SafetyMargin/fps adjustment",
-                .priv   = &SafetyMargin_1_1,
-                .min    = -16,
-                .max    = 16384,
-                .unit   = UNIT_DEC,
-                .help  = "Increase to prevent corrupted frames. Also for finetuning desired fps",
-                .help2 = "Increase > fps, decrease < fps (Below 32 probably corrupted frames)",
-                .advanced = 0,
-            },
-            {
-                .name   = "Head_3_timer_offset",
-                .priv   = &Head_3_timer_offset_1_1,
-                .min    = -128,
-                .max    = 128,
-                .unit   = UNIT_DEC,
-                .help  = "ONLY WORKS WITH 1_on_1_pixel_readout_crop_presets preset",
-                .help2  = "Offset ADTG7150,minor changes (+/-10) can prevent corrupted frames",
-                .advanced = 0,
-            },
-            {
-                .name   = "Head_4_timer_offset",
-                .priv   = &Head_4_timer_offset_1_1,
-                .min    = -128,
-                .max    = 128,
-                .unit   = UNIT_DEC,
-                .help  = "ONLY WORKS WITH 1_on_1_pixel_readout_crop_presets preset",
-                .help2  = "Offset ADTG7150,minor changes (+/-10) can prevent corrupted frames",
-                .advanced = 0,
-            },
-
-
-
-/*
-            {
-                .name   = "Horizontal_Res_1x3",
-                .priv   = &Horizontal_Res_1_3,
-                .min    = 4000,
-                .max    = 5496,   //Could be 5496, but not reachable through raw menu resolution
-                .unit   = UNIT_DEC,
-                .help  = "ONLY WORKS WITH 1x3_pixel_readout_crop_presets preset",
-                .help2  = "Only record video in 5xzoom, remove battery if camera locks up",
-                .advanced = 0,
-            },
-            {
-                .name   = "Vertical_Res_1x3",
-                .priv   = &Vertical_Res_1_3,
-                .min    = 320,
-                .max    = 3670,
-                .unit   = UNIT_DEC,
-                .help  = "ONLY WORKS WITH 1x3_pixel_readout_crop_presets preset",
-                .help2  = "Only record video in 5xzoom, remove battery if camera locks up",
-                .advanced = 0,
-            },
-            {
-                .name   = "SafetyMargin/fps adjustment_1x3",
-                .priv   = &SafetyMargin_1_3,
-                .min    = -16,
-                .max    = 16384,
-                .unit   = UNIT_DEC,
-                .help  = "Increase to prevent corrupted frames. Also for finetuning desired fps",
-                .help2 = "Increase > fps, decrease < fps (Below 32 probably corrupted frames)",
-                .advanced = 0,
-            },
-            
-
-            {
-                .name   = "Head_3_timer_offset_1x3",
-                .priv   = &Head_3_timer_offset_1_3,
-                .min    = -128,
-                .max    = 128,
-                .unit   = UNIT_DEC,
-                .help  = "ONLY WORKS WITH 1x3_pixel_readout_crop_presets preset",
-                .help2  = "Offset ADTG7150,minor changes (+/-10) can prevent corrupted frames",
-                .advanced = 0,
-            },
-
-            {
-                .name   = "Head_4_timer_offset_1x3",
-                .priv   = &Head_4_timer_offset_1_3,
-                .min    = -128,
-                .max    = 128,
-                .unit   = UNIT_DEC,
-                .help  = "ONLY WORKS WITH 1x3_pixel_readout_crop_presets preset",
-                .help2  = "Offset ADTG7150,minor changes (+/-10) can prevent corrupted frames",
-                .advanced = 0,
-            },
-*/
-
-            {
-                .name   = "delta_Levas1",
-                .priv   = &delta_Levas1,
-                .min    = -4096,
-                .max    = 4096,
-                .unit   = UNIT_DEC,
-                .help2  = "Debugging",
+                .help   = "ADTG 0x8178, 0x8196, 0x82F8",
+                .help2  = "May help pushing the resolution a little. Start with small increments.",
                 .advanced = 1,
             },
             {
-                .name   = "delta_Levas2",
-                .priv   = &delta_Levas2,
-                .min    = -4096,
-                .max    = 4096,
+                .name   = "Delta ADTG 1",
+                .priv   = &delta_adtg1,
+                .min    = -500,
+                .max    = 500,
                 .unit   = UNIT_DEC,
-                .help2  = "Debugging",
+                .help   = "ADTG 0x8179, 0x8197, 0x82F9",
+                .help2  = "May help pushing the resolution a little. Start with small increments.",
                 .advanced = 1,
             },
-
-
+            {
+                .name   = "Delta HEAD3",
+                .priv   = &delta_head3,
+                .min    = -500,
+                .max    = 500,
+                .unit   = UNIT_DEC,
+                .help2  = "May help pushing the resolution a little. Start with small increments.",
+                .advanced = 1,
+            },
+            {
+                .name   = "Delta HEAD4",
+                .priv   = &delta_head4,
+                .min    = -500,
+                .max    = 500,
+                .unit   = UNIT_DEC,
+                .help2  = "May help pushing the resolution a little. Start with small increments.",
+                .advanced = 1,
+            },
+            {
+                .name   = "CMOS[1] lo",
+                .priv   = &cmos1_lo,
+                .max    = 63,
+                .unit   = UNIT_DEC,
+                .help   = "Start scanline (very rough). Use for vertical positioning.",
+                .advanced = 1,
+            },
+            {
+                .name   = "CMOS[1] hi",
+                .priv   = &cmos1_hi,
+                .max    = 63,
+                .unit   = UNIT_DEC,
+                .help   = "End scanline (very rough). Increase if white bar at bottom.",
+                .help2  = "Decrease if you get strange colors as you move the camera.",
+                .advanced = 1,
+            },
+            {
+                .name   = "CMOS[2]",
+                .priv   = &cmos2,
+                .max    = 0xFFF,
+                .unit   = UNIT_HEX,
+                .help   = "Horizontal position / binning.",
+                .help2  = "Use for horizontal centering.",
+                .advanced = 1,
+            },
             MENU_ADVANCED_TOGGLE,
             MENU_EOL,
         },
     },
 };
-
-
-
-
-
-
-
-
 
 static int crop_rec_needs_lv_refresh()
 {
@@ -5778,74 +1604,11 @@ static int crop_rec_needs_lv_refresh()
         return 0;
     }
 
-/* let´s automate liveview start off setting */
-if ((CROP_PRESET_MENU == CROP_PRESET_CENTER_Z_EOSM) || 
-(CROP_PRESET_MENU == CROP_PRESET_2K_100D) ||
-(CROP_PRESET_MENU == CROP_PRESET_3K_100D) || 
-(CROP_PRESET_MENU == CROP_PRESET_4K_100D) || 
-(CROP_PRESET_MENU == CROP_PRESET_2K_EOSM) || 
-(CROP_PRESET_MENU == CROP_PRESET_3K_EOSM) || 
-(CROP_PRESET_MENU == CROP_PRESET_4K_EOSM) ||
-(CROP_PRESET_MENU == CROP_PRESET_4K_3x1_EOSM) ||
-(CROP_PRESET_MENU == CROP_PRESET_5K_3x1_EOSM) ||
-(CROP_PRESET_MENU == CROP_PRESET_4K_3x1_100D) ||
-(CROP_PRESET_MENU == CROP_PRESET_5K_3x1_100D) ||
-(CROP_PRESET_MENU == CROP_PRESET_1080K_100D) ||
-(CROP_PRESET_MENU == CROP_PRESET_2520_1418_700D) ||
-(CROP_PRESET_MENU == CROP_PRESET_3K_700D) ||
-(CROP_PRESET_MENU == CROP_PRESET_3540_700D) ||
-(CROP_PRESET_MENU == CROP_PRESET_4K_700D) ||
-(CROP_PRESET_MENU == CROP_PRESET_CENTER_Z_700D) ||
-(CROP_PRESET_MENU == CROP_PRESET_2520_1418_650D) ||
-(CROP_PRESET_MENU == CROP_PRESET_3K_650D) ||
-(CROP_PRESET_MENU == CROP_PRESET_3540_650D) ||
-(CROP_PRESET_MENU == CROP_PRESET_CENTER_Z_650D) ||
-(CROP_PRESET_MENU == CROP_PRESET_4K_650D))
-  {
-  lv_dispsize = 5;
-  }
-  else
-  {
-  if (is_EOSM || is_100D || is_700D || is_650D)
-  {
-  set_lv_zoom(1);
-  }
-}
-
-/* Update liveview in different ways depending on mcm rewired modes */
-        if ((shamem_read(0xc0f383d4) == 0x4f0010 && 
-	(CROP_PRESET_MENU != CROP_PRESET_mcm_mv1080_EOSM)) &&
-	(CROP_PRESET_MENU != CROP_PRESET_anamorphic_rewired_EOSM) &&
-	(CROP_PRESET_MENU != CROP_PRESET_anamorphic_rewired_100D))
-        {
-/* mimics canon menu push and back. Needed to get mcm rewired regs updated */
-            PauseLiveView(); 
-            ResumeLiveView();
-	}
-
-        if (shamem_read(0xc0f383d4) == 0x4f0010 && (shamem_read(0xc0f06804) == 0x79f01e4) &&
-	(CROP_PRESET_MENU == CROP_PRESET_mcm_mv1080_EOSM))
-        {
-/* going from CROP_PRESET_anamorphic_rewired_EOSM to CROP_PRESET_mcm_mv1080_EOSM */
-            PauseLiveView(); 
-            ResumeLiveView();
-	}
-
-        if ((shamem_read(0xc0f383d4) == 0x4f0010 && 
-	(shamem_read(0xc0f06804) == 0x45601e4)) ||
-	((shamem_read(0xc0f06804) == 0x4a601e4) && 
-	(CROP_PRESET_MENU == CROP_PRESET_anamorphic_rewired_EOSM)))
-        {
-/* going from CROP_PRESET_mcm_mv1080_EOSM to CROP_PRESET_anamorphic_rewired_EOSM */
-            PauseLiveView(); 
-            ResumeLiveView();
-	}
-
     if (CROP_PRESET_MENU)
     {
         if (is_supported_mode())
         {
-            if (!patch_active || CROP_PRESET_MENU != crop_preset || is_EOSM || is_100D || is_700D || is_650D || is_6D)
+            if (!patch_active || CROP_PRESET_MENU != crop_preset)
             {
                 return 1;
             }
@@ -5931,6 +1694,7 @@ static void center_canon_preview()
 /* faster version than the one from ML core */
 static void set_zoom(int zoom)
 {
+    if (!lv) return;
     if (RECORDING) return;
     if (is_movie_mode() && video_mode_crop) return;
     zoom = COERCE(zoom, 1, 10);
@@ -5951,18 +1715,12 @@ static unsigned int crop_rec_polling_cbr(unsigned int unused)
         lv_dirty = 1;
     }
     
-        if (RECORDING_RAW)
-    {
-        lv_dirty = 1;
-    }
-    
     if (!lv || menu_shown || RECORDING_RAW)
     {
         /* outside LV: no need to do anything */
         /* don't change while browsing the menu, but shortly after closing it */
         /* don't change while recording raw, but after recording stops
          * (H.264 should tolerate this pretty well, except maybe 50D) */
-        lv_dirty = 1;
         return CBR_RET_CONTINUE;
     }
 
@@ -5997,6 +1755,7 @@ static unsigned int crop_rec_polling_cbr(unsigned int unused)
     return CBR_RET_CONTINUE;
 }
 
+
 /* Display recording status in top info bar */
 static LVINFO_UPDATE_FUNC(crop_info)
 {
@@ -6011,337 +1770,56 @@ static LVINFO_UPDATE_FUNC(crop_info)
                 case CROP_PRESET_CENTER_Z:
                     snprintf(buffer, sizeof(buffer), "3.5K");
                     break;
+                default:
+                    break;
+            }
+        }
+        else
+        {
+            switch (crop_preset)
+            {
+                case CROP_PRESET_3X:
+                    /* In movie mode, we are interested in recording sensor pixels
+                     * without any binning (that is, with 1:1 mapping);
+                     * the actual crop factor varies with raw video resolution.
+                     * So, printing 3x is not very accurate, but 1:1 is.
+                     * 
+                     * In photo mode (mild zoom), what changes is the magnification
+                     * of the preview screen; the raw image is not affected.
+                     * We aren't actually previewing at 1:1 at pixel level,
+                     * so printing 1:1 is a little incorrect.
+                     */
+                    if (!is_movie_mode())
+                    {
+                        snprintf(buffer, sizeof(buffer), "3x");
+                        goto warn;
+                    }
+                    break;
+
+                case CROP_PRESET_3X_TALL:
+                    snprintf(buffer, sizeof(buffer), "T");
+                    break;
+
+                case CROP_PRESET_3K:
+                    snprintf(buffer, sizeof(buffer), "3K");
+                    break;
+
+                case CROP_PRESET_4K_HFPS:
+                    snprintf(buffer, sizeof(buffer), "4K");
+                    break;
+
+                case CROP_PRESET_UHD:
+                    snprintf(buffer, sizeof(buffer), "UHD");
+                    break;
+
+                case CROP_PRESET_FULLRES_LV:
+                    snprintf(buffer, sizeof(buffer), "FLV");
+                    break;
+                default:
+                    break;
             }
         }
     }
-
-/* 5D3 */
-  if (CROP_PRESET_MENU == CROP_PRESET_3x3_1X)
-  {
-    snprintf(buffer, sizeof(buffer), "3x3 mv1080p");
-  }
-  if (CROP_PRESET_MENU == CROP_PRESET_3X)
-  {
-    snprintf(buffer, sizeof(buffer), "1x1 mv1080p");
-  }
-  if (CROP_PRESET_MENU == CROP_PRESET_3X_TALL)
-  {
-    snprintf(buffer, sizeof(buffer), "3x_Tall");
-  }
-  if (CROP_PRESET_MENU == CROP_PRESET_3x3_1X_48p)
-  {
-    snprintf(buffer, sizeof(buffer), "mv1080p 48fps");
-  }
-  if (CROP_PRESET_MENU == CROP_PRESET_3K)
-  {
-    snprintf(buffer, sizeof(buffer), "3K");
-  }
-
-  if (CROP_PRESET_MENU ==CROP_PRESET_UHD)
-  {
-    snprintf(buffer, sizeof(buffer), "UHD");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_mv1080_mv720p)
-  {
-    snprintf(buffer, sizeof(buffer), "passthrough");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_1x3)
-  {
-    snprintf(buffer, sizeof(buffer), "1x3 2.35:1");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_1x3_17fps)
-  {
-    snprintf(buffer, sizeof(buffer), "1x3 mv1080p");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_FULLRES_LV)
-  {
-    snprintf(buffer, sizeof(buffer), "fullres");
-  }
-
-
-/* 100D */
-  if (CROP_PRESET_MENU == CROP_PRESET_mv1080p_mv720p_100D)
-  {
-    snprintf(buffer, sizeof(buffer), "mv1080p_mv720p mode");
-  }
-  if (CROP_PRESET_MENU == CROP_PRESET_3xcropmode_100D)
-  {
-    snprintf(buffer, sizeof(buffer), "MovieCropMode");
-  }
-  if (CROP_PRESET_MENU == CROP_PRESET_anamorphic_rewired_100D)
-  {
-    snprintf(buffer, sizeof(buffer), "anamorphic");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_1080K_100D)
-  {
-    snprintf(buffer, sizeof(buffer), "2520x1080");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_2K_100D)
-  {
-    snprintf(buffer, sizeof(buffer), "2520x1418");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_3K_100D)
-  {
-    snprintf(buffer, sizeof(buffer), "3000x1432");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_4K_100D)
-  {
-    snprintf(buffer, sizeof(buffer), "4056x2552");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_3x3_1X_100D)
-  {
-    snprintf(buffer, sizeof(buffer), "3x3 720p");
-  }
-
-if (CROP_PRESET_MENU == CROP_PRESET_anamorphic_rewired_EOSM)
-{
-    snprintf(buffer, sizeof(buffer), "anamorph 2.35:1");
-}
-
-/* EOSM */
-if (CROP_PRESET_MENU == CROP_PRESET_anamorphic_EOSM)
-{
-    snprintf(buffer, sizeof(buffer), "5K anamorphic");
-  if (ratios == 0x1)
-  {
-    snprintf(buffer, sizeof(buffer), "4.5K anamorphic");
-  }
-  if (ratios == 0x2)
-  {
-    snprintf(buffer, sizeof(buffer), "3.5K anamorphic");
-  }
-
-}
-
-  if (CROP_PRESET_MENU == CROP_PRESET_2K_EOSM)
-  {
-    snprintf(buffer, sizeof(buffer), "2520x1418");
-  if (ratios == 0x2)
-  {
-    snprintf(buffer, sizeof(buffer), "2192x1234");
-  }
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_3K_EOSM)
-  {
-    snprintf(buffer, sizeof(buffer), "3032x1436");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_4K_EOSM)
-  {
-    snprintf(buffer, sizeof(buffer), "4K 4038x2558");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_4K_3x1_EOSM)
-  {
-    snprintf(buffer, sizeof(buffer), "4K 3x1 24fps");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_5K_3x1_EOSM)
-  {
-    snprintf(buffer, sizeof(buffer), "5K 3x1 24fps");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_4K_3x1_100D)
-  {
-    snprintf(buffer, sizeof(buffer), "4K 3x1 24fps");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_5K_3x1_100D)
-  {
-    snprintf(buffer, sizeof(buffer), "5K 3x1 24fps");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_4K_5x1_EOSM)
-  {
-    snprintf(buffer, sizeof(buffer), "4K 5x1 24fps");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_3x3_mv1080_EOSM)
-  {
-    snprintf(buffer, sizeof(buffer), "mv1080p");
-    if (x3crop == 0x1)
-    {
-    snprintf(buffer, sizeof(buffer), "mv1080p x3zoom"); 
-    }
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_mcm_mv1080_EOSM)
-  {
-    snprintf(buffer, sizeof(buffer), "mv1080p rewire");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_3x3_mv1080_48fps_EOSM || CROP_PRESET_MENU == CROP_PRESET_3x3_mv1080_48fps_700D || CROP_PRESET_MENU == CROP_PRESET_3x3_mv1080_48fps_650D)
-  {
-    if (ratios == 0x0) snprintf(buffer, sizeof(buffer), "mv1080p_46fps");
-    if (ratios == 0x1) snprintf(buffer, sizeof(buffer), "mv1080p_48fps");
-    if (ratios == 0x2) snprintf(buffer, sizeof(buffer), "mv1080p_45fps");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_3x1_mv720_50fps_EOSM)
-  {
-    snprintf(buffer, sizeof(buffer), "mv720p_50fps");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_3x3_1X_EOSM)
-  {
-    snprintf(buffer, sizeof(buffer), "3x3 720p");
-  }
-
-/* 700D */
-  if (CROP_PRESET_MENU == CROP_PRESET_3K_700D)
-  {
-    snprintf(buffer, sizeof(buffer), "3K");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_4K_700D)
-  {
-    snprintf(buffer, sizeof(buffer), "4K");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_UHD_700D)
-  {
-    snprintf(buffer, sizeof(buffer), "UHD");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_FULLRES_LV_700D)
-  {
-    snprintf(buffer, sizeof(buffer), "FLV");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_2520_1418_700D)
-  {
-    snprintf(buffer, sizeof(buffer), "2K");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_anamorphic_700D)
-  {
-    snprintf(buffer, sizeof(buffer), "5K anamorphic");
-  }
-
-/* 650D */
-  if (CROP_PRESET_MENU == CROP_PRESET_3K_650D)
-  {
-    snprintf(buffer, sizeof(buffer), "3K");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_4K_650D)
-  {
-    snprintf(buffer, sizeof(buffer), "4K");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_UHD_650D)
-  {
-    snprintf(buffer, sizeof(buffer), "UHD");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_FULLRES_LV_650D)
-  {
-    snprintf(buffer, sizeof(buffer), "FLV");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_2520_1418_650D)
-  {
-    snprintf(buffer, sizeof(buffer), "2K");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_anamorphic_650D)
-  {
-    snprintf(buffer, sizeof(buffer), "5K anamorphic");
-  }
-
-/* 6D */
-  if (CROP_PRESET_MENU == CROP_PRESET_HD100_6D)
-  {
-    snprintf(buffer, sizeof(buffer), "HD100");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_HD75_6D)
-  {
-    snprintf(buffer, sizeof(buffer), "HD75");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_HD50_6D)
-  {
-    snprintf(buffer, sizeof(buffer), "HD50");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_HD2_6D)
-  {
-    snprintf(buffer, sizeof(buffer), "HD2");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_1x3_6D)
-  {
-    snprintf(buffer, sizeof(buffer), "1x3");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_1832x1030_6D)
-  {
-    snprintf(buffer, sizeof(buffer), "1x3");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_2K_6D)
-  {
-    snprintf(buffer, sizeof(buffer), "2K");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_1_3_pixel_readout_crop_presets_6d)
-  {
-    snprintf(buffer, sizeof(buffer), "ULTRA HD");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_1_on_1_pixel_readout_crop_presets_6D)
-  {
-    snprintf(buffer, sizeof(buffer), "1_on_1_pixel_readout_crop_presets_6d");
-  }
-  
-    if (CROP_PRESET_MENU == CROP_PRESET_2560x1440_6D)
-  {
-    snprintf(buffer, sizeof(buffer), "2560x1440_6d");
-  }
-  
-  if (CROP_PRESET_MENU == CROP_PRESET_3072x1728_6D)
-  {
-    snprintf(buffer, sizeof(buffer), "3072x1728_6D");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_3840x2160_6D)
-  {
-    snprintf(buffer, sizeof(buffer), "3840x2160_6d");
-  }
-  
-
-  if (CROP_PRESET_MENU == CROP_PRESET_5120x2880_6D)
-  {
-    snprintf(buffer, sizeof(buffer), "5120x2880_6d");
-  }
-  
-
-  if (CROP_PRESET_MENU == CROP_PRESET_4K_6D)
-  {
-    snprintf(buffer, sizeof(buffer), "4K");
-  }
-
-  if (CROP_PRESET_MENU == CROP_PRESET_5K_6D)
-  {
-    snprintf(buffer, sizeof(buffer), "5K");
-  }
-
-
-  if (CROP_PRESET_MENU == CROP_PRESET_FullRes_6D)
-  {
-    snprintf(buffer, sizeof(buffer), "FullRes");
-  }
 
     /* append info about current binning mode */
 
@@ -6349,13 +1827,30 @@ if (CROP_PRESET_MENU == CROP_PRESET_anamorphic_EOSM)
     {
         /* fixme: raw_capture_info is only updated when LV RAW is active */
 
-            STR_APPEND("%s%dx%d",
+        if (raw_capture_info.binning_x + raw_capture_info.skipping_x == 1 &&
+            raw_capture_info.binning_y + raw_capture_info.skipping_y == 1)
+        {
+            STR_APPEND(buffer, "%s1:1", buffer[0] ? " " : "");
+        }
+        else
+        {
+            STR_APPEND(buffer, "%s%dx%d",
                 buffer[0] ? " " : "",
                 raw_capture_info.binning_x + raw_capture_info.skipping_x,
                 raw_capture_info.binning_y + raw_capture_info.skipping_y
             );
+        }
     }
 
+warn:
+    if (crop_rec_needs_lv_refresh())
+    {
+        if (!streq(buffer, SYM_WARNING))
+        {
+            STR_APPEND(buffer, " " SYM_WARNING);
+        }
+        item->color_fg = COLOR_YELLOW;
+    }
 }
 
 static struct lvinfo_item info_items[] = {
@@ -6375,7 +1870,7 @@ static unsigned int raw_info_update_cbr(unsigned int unused)
         /* not implemented yet */
         raw_capture_info.offset_x = raw_capture_info.offset_y   = SHRT_MIN;
 
-        if ((lv_dispsize > 1) && (!is_EOSM) && (!is_6D) )
+        if (lv_dispsize > 1)
         {
             /* raw backend gets it right */
             return 0;
@@ -6391,76 +1886,17 @@ static unsigned int raw_info_update_cbr(unsigned int unused)
             case CROP_PRESET_UHD:
             case CROP_PRESET_FULLRES_LV:
             case CROP_PRESET_3x1:
-	    case CROP_PRESET_FULLRES_LV_700D:
-	    case CROP_PRESET_FULLRES_LV_650D:
-            case CROP_PRESET_3xcropmode_100D:
                 raw_capture_info.binning_x    = raw_capture_info.binning_y  = 1;
                 raw_capture_info.skipping_x   = raw_capture_info.skipping_y = 0;
                 break;
 
             case CROP_PRESET_3x3_1X:
-            case CROP_PRESET_3x3_1X_100D:
-            case CROP_PRESET_3x3_1X_EOSM:
             case CROP_PRESET_3x3_1X_48p:
             case CROP_PRESET_1x3:
-            case CROP_PRESET_1x3_17fps:
-	    case CROP_PRESET_3x3_mv1080_EOSM:
-	    case CROP_PRESET_3x3_mv1080_700D:
-	    case CROP_PRESET_3x3_mv1080_650D:
-	    case CROP_PRESET_3x3_mv1080_48fps_EOSM:
-	    case CROP_PRESET_3x3_mv1080_48fps_700D:
-	    case CROP_PRESET_3x3_mv1080_48fps_650D:
- 	    case CROP_PRESET_anamorphic_rewired_EOSM:
- 	    case CROP_PRESET_anamorphic_EOSM:
- 	    case CROP_PRESET_anamorphic_700D:
- 	    case CROP_PRESET_anamorphic_650D:
-	    case CROP_PRESET_anamorphic_rewired_100D:
                 raw_capture_info.binning_x = 3; raw_capture_info.skipping_x = 0;
                 break;
-
-	    case CROP_PRESET_4K_3x1_EOSM:
-	    case CROP_PRESET_5K_3x1_EOSM:
-	    case CROP_PRESET_4K_3x1_100D:
-	    case CROP_PRESET_5K_3x1_100D:
-
-                if (lv_dispsize == 1)  
-                {
-                raw_capture_info.binning_x = 3; raw_capture_info.skipping_x = 0;
-                raw_capture_info.binning_y = 1; raw_capture_info.skipping_y = 0;
-	        }
-		else
-		{
-                raw_capture_info.binning_x = 1; raw_capture_info.skipping_x = 0;
-                raw_capture_info.binning_y = 3; raw_capture_info.skipping_y = 0;
-		}
-            break;
-
-	    case CROP_PRESET_4K_5x1_EOSM:
-                raw_capture_info.binning_x = 1; raw_capture_info.skipping_x = 0;
-                raw_capture_info.binning_y = 5; raw_capture_info.skipping_y = 0;
+            default:
                 break;
-
-        case CROP_PRESET_1x3_6D:
-        case CROP_PRESET_1x3_24FPS_6D:
-//        case CROP_PRESET_1832x1030_6D:
-                raw_capture_info.binning_x = 3; raw_capture_info.skipping_x = 0;
-                raw_capture_info.binning_y = 1; raw_capture_info.skipping_y = 0;
-                break;
-                
-                
-        case CROP_PRESET_1_on_1_pixel_readout_crop_presets_6D:
-        
-                    raw_capture_info.binning_x = 1; raw_capture_info.skipping_x = 0;
-                    raw_capture_info.binning_y = 1; raw_capture_info.skipping_y = 0;
-            break;
-
-        case CROP_PRESET_1_3_pixel_readout_crop_presets_6d:
-        
-                    raw_capture_info.binning_x = 3; raw_capture_info.skipping_x = 0;
-                    raw_capture_info.binning_y = 1; raw_capture_info.skipping_y = 0;
-            break;
-
-    
         }
 
         /* update vertical pixel binning / line skipping parameters */
@@ -6472,39 +1908,24 @@ static unsigned int raw_info_update_cbr(unsigned int unused)
             case CROP_PRESET_4K_HFPS:
             case CROP_PRESET_UHD:
             case CROP_PRESET_FULLRES_LV:
-	    case CROP_PRESET_FULLRES_LV_700D:
-	    case CROP_PRESET_FULLRES_LV_650D:
             case CROP_PRESET_1x3:
-            case CROP_PRESET_1x3_17fps:
- 	    case CROP_PRESET_anamorphic_rewired_EOSM:
- 	    case CROP_PRESET_anamorphic_EOSM:
- 	    case CROP_PRESET_anamorphic_700D:
- 	    case CROP_PRESET_anamorphic_650D:
-	    case CROP_PRESET_anamorphic_rewired_100D:
-            case CROP_PRESET_3xcropmode_100D:
                 raw_capture_info.binning_y = 1; raw_capture_info.skipping_y = 0;
                 break;
 
             case CROP_PRESET_3x3_1X:
-            case CROP_PRESET_3x3_1X_100D:
-            case CROP_PRESET_3x3_1X_EOSM:
             case CROP_PRESET_3x3_1X_48p:
             case CROP_PRESET_3x1:
-	    case CROP_PRESET_3x3_mv1080_EOSM:
-	    case CROP_PRESET_3x3_mv1080_700D:
-	    case CROP_PRESET_3x3_mv1080_650D:
-	    case CROP_PRESET_3x3_mv1080_48fps_EOSM:
-            case CROP_PRESET_3x3_mv1080_48fps_700D:
-            case CROP_PRESET_3x3_mv1080_48fps_650D:
             {
                 int b = (is_5D3) ? 3 : 1;
                 int s = (is_5D3) ? 0 : 2;
                 raw_capture_info.binning_y = b; raw_capture_info.skipping_y = s;
                 break;
             }
+            default:
+                break;
         }
 
-        if ((is_5D3) || (is_EOSM) || (is_100D) || (is_700D) || (is_650D) || (is_6D))
+        if (is_5D3)
         {
             /* update skip offsets */
             int skip_left, skip_right, skip_top, skip_bottom;
@@ -6512,15 +1933,11 @@ static unsigned int raw_info_update_cbr(unsigned int unused)
             raw_set_geometry(raw_info.width, raw_info.height, skip_left, skip_right, skip_top, skip_bottom);
         }
     }
-
     return 0;
 }
 
 static unsigned int crop_rec_init()
 {
-    is_digic4 = is_camera("DIGIC", "4");
-    is_digic5 = is_camera("DIGIC", "5");
-
     if (is_camera("5D3",  "1.1.3") || is_camera("5D3", "1.2.3"))
     {
         /* same addresses on both 1.1.3 and 1.2.3 */
@@ -6532,18 +1949,13 @@ static unsigned int crop_rec_init()
         
         ENGIO_WRITE = is_camera("5D3", "1.2.3") ? 0xFF290F98 : 0xFF28CC3C;
         MEM_ENGIO_WRITE = 0xE51FC15C;
-        
+
         is_5D3 = 1;
         crop_presets                = crop_presets_5d3;
         crop_rec_menu[0].choices    = crop_choices_5d3;
         crop_rec_menu[0].max        = COUNT(crop_choices_5d3) - 1;
         crop_rec_menu[0].help       = crop_choices_help_5d3;
         crop_rec_menu[0].help2      = crop_choices_help2_5d3;
-
-        fps_main_clock = 24000000;
-                                       /* 24p,  25p,  30p,  50p,  60p,   x5 */
-        memcpy(default_timerA, (int[]) {  440,  480,  440,  480,  440,  518 }, 24);
-        memcpy(default_timerB, (int[]) { 2275, 2000, 1820, 1000,  910, 1556 }, 24);
     }
     else if (is_camera("EOSM", "2.0.2"))
     {
@@ -6552,52 +1964,29 @@ static unsigned int crop_rec_init()
         
         ADTG_WRITE = 0x2986C;
         MEM_ADTG_WRITE = 0xE92D43F8;
-		
-	ENGIO_WRITE = 0xFF2C19AC;
-        MEM_ENGIO_WRITE = 0xE51FC15C;
-        
+
         is_EOSM = 1;
-        crop_presets                = crop_presets_eosm;
-        crop_rec_menu[0].choices    = crop_choices_eosm;
-        crop_rec_menu[0].max        = COUNT(crop_choices_eosm) - 1;
-        crop_rec_menu[0].help       = crop_choices_help_eosm;
-        crop_rec_menu[0].help2      = crop_choices_help2_eosm;
+        is_basic = 1;
+        crop_presets                = crop_presets_basic;
+        crop_rec_menu[0].choices    = crop_choices_basic;
+        crop_rec_menu[0].max        = COUNT(crop_choices_basic) - 1;
+        crop_rec_menu[0].help       = crop_choices_help_basic;
+        crop_rec_menu[0].help2      = crop_choices_help2_basic;
     }
-	else if (is_camera("700D", "1.1.5"))
+    else if (is_camera("700D", "1.1.5") || is_camera("650D", "1.0.4"))
     {
         CMOS_WRITE = 0x17A1C;
         MEM_CMOS_WRITE = 0xE92D41F0;
         
         ADTG_WRITE = 0x178FC;
         MEM_ADTG_WRITE = 0xE92D43F8;
-
-        ENGIO_WRITE = 0xFF2C2D00;
-        MEM_ENGIO_WRITE = 0xE51FC15C;
         
-        is_700D = 1;
-        crop_presets                = crop_presets_700d;
-        crop_rec_menu[0].choices    = crop_choices_700d;
-        crop_rec_menu[0].max        = COUNT(crop_choices_700d) - 1;
-        crop_rec_menu[0].help       = crop_choices_help_700d;
-        crop_rec_menu[0].help2      = crop_choices_help2_700d;
-    }
-    else if (is_camera("650D", "1.0.4"))
-    {
-        CMOS_WRITE = 0x17A1C;
-        MEM_CMOS_WRITE = 0xE92D41F0;
-        
-        ADTG_WRITE = 0x178FC;
-        MEM_ADTG_WRITE = 0xE92D43F8;
-
-        ENGIO_WRITE = 0xFF2C0778;
-        MEM_ENGIO_WRITE = 0xE51FC15C;
-
-        is_650D = 1;
-        crop_presets                = crop_presets_650d;
-        crop_rec_menu[0].choices    = crop_choices_650d;
-        crop_rec_menu[0].max        = COUNT(crop_choices_650d) - 1;
-        crop_rec_menu[0].help       = crop_choices_help_650d;
-        crop_rec_menu[0].help2      = crop_choices_help2_650d;
+        is_basic = 1;
+        crop_presets                = crop_presets_basic;
+        crop_rec_menu[0].choices    = crop_choices_basic;
+        crop_rec_menu[0].max        = COUNT(crop_choices_basic) - 1;
+        crop_rec_menu[0].help       = crop_choices_help_basic;
+        crop_rec_menu[0].help2      = crop_choices_help2_basic;
     }
     else if (is_camera("100D", "1.0.1"))
     {
@@ -6606,24 +1995,6 @@ static unsigned int crop_rec_init()
         
         ADTG_WRITE = 0x47144;
         MEM_ADTG_WRITE = 0xE92D43F8;
-
-        ENGIO_WRITE = 0xFF2B2460;
-        MEM_ENGIO_WRITE = 0xE51FC15C;
-        
-        is_100D = 1;
-        crop_presets                = crop_presets_100d;
-        crop_rec_menu[0].choices    = crop_choices_100d;
-        crop_rec_menu[0].max        = COUNT(crop_choices_100d) - 1;
-        crop_rec_menu[0].help       = crop_choices_help_100d;
-        crop_rec_menu[0].help2      = crop_choices_help2_100d;
-    }   
-    else if (is_camera("70D", "1.1.2"))
-    {
-        CMOS_WRITE = 0x26B54;
-        MEM_CMOS_WRITE = 0xE92D41F0;
-        
-        ADTG_WRITE = 0x2684C;
-        MEM_ADTG_WRITE = 0xE92D47F0;
         
         is_basic = 1;
         crop_presets                = crop_presets_basic;
@@ -6639,75 +2010,15 @@ static unsigned int crop_rec_init()
         
         ADTG_WRITE = 0x24108;
         MEM_ADTG_WRITE = 0xE92D41F0;
-                
-        ENGIO_WRITE = 0xFF2AE134;
-        MEM_ENGIO_WRITE = 0xE51FC15C;      
-       
+        
         is_6D = 1;
-        crop_presets                = crop_presets_6d;
-        crop_rec_menu[0].choices    = crop_choices_6d;
-        crop_rec_menu[0].max        = COUNT(crop_choices_6d) - 1;
-        crop_rec_menu[0].help       = crop_choices_help_6d;
-        crop_rec_menu[0].help2      = crop_choices_help2_6d;
-
-        fps_main_clock = 25600000;
-                                       /* 24p,  25p,  30p,  50p,  60p,   x5 */
-        memcpy(default_timerA, (int[]) {  546,  640,  546,  640,  520,  730 }, 24);
-        memcpy(default_timerB, (int[]) { 1955, 1600, 1564,  800,  821, 1172 }, 24);
-                                   /* or 1956        1565         822        2445        1956 */
-    } 
-    
-    /* default FPS timers are the same on all these models */
-    if (is_EOSM || is_700D || is_650D || is_100D)
-    {
-        fps_main_clock = 32000000;
-                                       /* 24p,  25p,  30p,  50p,  60p,   x5, c24p, c25p, c30p */
-        memcpy(default_timerA, (int[]) {  528,  640,  528,  640,  528,  716,  546,  640,  546 }, 36);
-        memcpy(default_timerB, (int[]) { 2527, 2000, 2022, 1000, 1011, 1491, 2444, 2000, 1955 }, 36);
-                                   /* or 2528        2023        1012        2445        1956 */
-    }
-
-    /* FPS in x5 zoom may be model-dependent; assume exact */
-    default_fps_1k[5] = (uint64_t) fps_main_clock * 1000ULL / default_timerA[5] / default_timerB[5];
-
-    printf("[crop_rec] checking FPS timer values...\n");
-    for (int i = 0; i < COUNT(default_fps_1k); i++)
-    {
-        if (default_timerA[i])
-        {
-            int fps_i = (uint64_t) fps_main_clock * 1000ULL / default_timerA[i] / default_timerB[i];
-            if (fps_i == default_fps_1k[i])
-            {
-                printf("%d) %s%d.%03d: A=%d B=%d (exact)\n", i, FMT_FIXEDPOINT3(default_fps_1k[i]), default_timerA[i], default_timerB[i]);
-
-                if (i == 5 && default_fps_1k[i] != 29970)
-                {
-                    printf("-> unusual FPS in x5 zoom\n", i);
-                }
-            }
-            else
-            {
-                int fps_p = (uint64_t) fps_main_clock * 1000ULL / default_timerA[i] / (default_timerB[i] + 1);
-                if (fps_i > default_fps_1k[i] && fps_p < default_fps_1k[i])
-                {
-                    printf("%d) %s%d.%03d: A=%d B=%d/%d (averaged)\n", i, FMT_FIXEDPOINT3(default_fps_1k[i]), default_timerA[i], default_timerB[i], default_timerB[i] + 1);
-                }
-                else
-                {
-                    printf("%d) %s%d.%03d: A=%d B=%d (%s%d.%03d ?!?)\n", i, FMT_FIXEDPOINT3(default_fps_1k[i]), default_timerA[i], default_timerB[i], FMT_FIXEDPOINT3(fps_i));
-                    return CBR_RET_ERROR;
-                }
-
-                /* assume 25p is exact on all models */
-                if (i == 1)
-                {
-                    printf("-> 25p check error\n");
-                    return CBR_RET_ERROR;
-                }
-            }
-        }
-    }
-
+        is_basic = 1;
+        crop_presets                = crop_presets_basic;
+        crop_rec_menu[0].choices    = crop_choices_basic;
+        crop_rec_menu[0].max        = COUNT(crop_choices_basic) - 1;
+        crop_rec_menu[0].help       = crop_choices_help_basic;
+        crop_rec_menu[0].help2      = crop_choices_help2_basic;
+    }      
     menu_add("Movie", crop_rec_menu, COUNT(crop_rec_menu));
     lvinfo_add_items (info_items, COUNT(info_items));
 
@@ -6727,25 +2038,6 @@ MODULE_INFO_END()
 MODULE_CONFIGS_START()
     MODULE_CONFIG(crop_preset_index)
     MODULE_CONFIG(shutter_range)
-    MODULE_CONFIG(bitdepth)
-    MODULE_CONFIG(ratios)
-    MODULE_CONFIG(x3crop)
-    MODULE_CONFIG(set_25fps)
-    MODULE_CONFIG(HDR_iso_a)
-    MODULE_CONFIG(HDR_iso_b)
-    MODULE_CONFIG(CropReadoutPresetChoice_1_1)
-    MODULE_CONFIG(Horizontal_Res_1_1)
-    MODULE_CONFIG(Vertical_Res_1_1)
-    MODULE_CONFIG(SafetyMargin_1_1)
-    MODULE_CONFIG(Head_3_timer_offset_1_1)
-    MODULE_CONFIG(Head_4_timer_offset_1_1)
-    MODULE_CONFIG(CropReadoutPresetChoice_1_3)
-    MODULE_CONFIG(Horizontal_Res_1_3)
-    MODULE_CONFIG(Vertical_Res_1_3)
-    MODULE_CONFIG(SafetyMargin_1_3)
-    MODULE_CONFIG(Head_3_timer_offset_1_3)
-    MODULE_CONFIG(Head_4_timer_offset_1_3)
-
 MODULE_CONFIGS_END()
 
 MODULE_CBRS_START()
