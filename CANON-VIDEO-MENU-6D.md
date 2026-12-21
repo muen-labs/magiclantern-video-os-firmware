@@ -1,8 +1,11 @@
 # Canon-style Video OS — EOS 6D port (firmware 1.1.6)
 
-**Status:** first 6D build of the 70D Video OS branch. Core, modules and
-LVGL host test compile and pass. **Not yet tested on a physical EOS 6D.**
-Treat every camera-side claim below as pending until it is.
+**Status:** first 6D build of the 70D Video OS branch. The first card install
+booted and ran the LVGL menu on a physical EOS 6D (`ML/LOGS/LVGL_UI.LOG` has
+five rendered sessions, `l8 unhandled 0, unused draws 0, overdrawn 0`).
+Revision 2 below fixes the first on-camera feedback: the meters were not
+right and the touch-only close X could not be reached with the 6D buttons.
+Those two changes compile and pass the host test; **camera retest pending**.
 
 Branch: `video-os-6d`, forked from `video-os-canon-menu` at `481e7a3a2`.
 The 6D is Magic Lantern platform `6D.116` (DIGIC 5+, 720 × 480 main LCD,
@@ -16,7 +19,7 @@ The 6D is Magic Lantern platform `6D.116` (DIGIC 5+, 720 × 480 main LCD,
 | Native top HUD | The 70D-specific `videoos_hud_70d.c/.h` and `FEATURE_VIDEOOS_HUD_70D` were renamed to the camera-neutral `videoos_hud_native.c/.h` and `FEATURE_VIDEOOS_HUD_NATIVE`. Both 70D.112 and 6D.116 enable it. The strip itself (L/R VU, STBY/REC + `HH:MM:SS`, RAW, EFIC °C, MLV Lite write rate) is unchanged. |
 | Raster readout | The canon menu clamps the derived 3:2 height to the camera's 1080p 3×3 movie readout: **1832 × 1222 on 70D**, **1824 × 1216 on 6D**. The 6D raster is applied at menu build and recomputed whenever aspect/quality changes. |
 | Help text | Removed 70D-only wording from the shared help strings (and the Japanese translation keys). |
-| Navigation | The 6D has no touchscreen. The same menu renderer keys come from the 6D four-way controller / Quick Control Dial, SET, and Q. `Q` at Video OS level hands over to ML's simplified LVGL menu (`Expo`), as on the 70D. The 70D touch gear/top-right-X affordances do not apply and are not advertised for 6D. |
+| Navigation | The 6D has no touchscreen. The same menu renderer keys come from the 6D four-way controller / Quick Control Dial, SET, and Q. `Q` at Video OS level hands over to ML's simplified LVGL menu (`Expo`), as on the 70D. In revision 2 both top-right X buttons are D-pad targets: see below. The touch route is unchanged. |
 | RAW defaults | `ML/SETTINGS/mlv_lite.cfg` sets `raw.video.enabled=1`, `raw.aspect.ratio=12` (3:2), `raw.preview=1` (Real-time), `raw.output_format=3` (14-bit lossless). `raw.res_x_fine` stays 0; `mlv_lite` clamps 1920 to `max_res_x=1824`. |
 
 The port is a runtime check, not a second module binary: `lvgl_ui.mo` remains
@@ -84,3 +87,43 @@ enabled by an empty `ML/SETTINGS/lvgl_ui.en`. Enable `mlv_lite`, `mlv_snd`
 and `sd_clock`; replace the stock `ML/cropmks/*.bmp` with the five guides in
 `data/cropmks_videoos/`. A complete card-root zip is produced by the
 deliverable under `deliverables/video-os-6d-20261221/`.
+
+
+## Revision 2 — D-pad close buttons and stock white meters
+
+First physical 6D feedback found two issues: the close X could only be
+tapped (the 6D has no touchscreen) and the custom segmented VU meter was not
+behaving. Revision 2 merges the latest 70D HUD fix `361eb6a3f` and adds
+button navigation to both X controls.
+
+### Meters
+
+`audio_draw_hud_meters()` now calls ML's stock `draw_meter()` twice with
+`draw_ticks()` between them, using the existing `LEFT`/`RIGHT` labels,
+numeric dB readout, `peak_fast` bar, decayed `peak` marker and ticks. The
+`white_only` argument forces the bar and peak palette entries to white in
+the Video OS header while the normal ML audio-meter page keeps stock
+colours. The custom segment/hold/hysteresis implementation is removed.
+See `LIVEVIEW-HUD-70D.md` revision 9 for the exact change.
+
+### Close buttons
+
+- **Video OS (Canon-style menu):** from the top icon row press **Up** to
+  focus the orange X tile, or press **Right** from the last tab (My Menu).
+  **SET** calls `gui_stop_menu()`. **Down** or **Left** returns to the icon
+  row; **Back/Q** cancels. While focused, the hint line reads
+  `Close the Magic Lantern menu.` The X is now a 44×40 tile at the same
+  top-right position; touch hit-testing is unchanged.
+- **Simplified LVGL menu (after Back/Q):** from the first visible row press
+  **Up** to focus the blue X at the top right. **SET** closes the whole ML
+  menu via the same `gui_stop_menu()` path as the touch X and top-level
+  Back. **Down/Left/Right/Back** returns to the unchanged row selection.
+  The row highlight and selected-tab accent are hidden while the X has
+  focus, so only the focused close control is highlighted. This works in
+  top-level menus and submenus; edit/pick mode, help, text pages and the
+  transparent LiveView menu keep their normal key handling and do not
+  steal Up for the close focus.
+
+The host test now covers both menus: Up focuses close, SET closes, and
+Back restores the list. It passes for the default 70D build and
+`HOST_6D=1`; see `previews/` in the r2 deliverable for the two focus frames.

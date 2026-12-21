@@ -968,6 +968,51 @@ int main(int argc, char **argv)
             failures++;
         }
     }
+    // D-pad close access in the simplified LVGL menu: Up on the first row
+    // focuses the top-right X; SET closes. Back/Down return to the list.
+    set_view(m_expo, NULL, 0);
+    select_entry(m_expo, 0);
+    {
+        int stops = gui_stop_menu_calls;
+        if (!renderer->key(MENU_RENDERER_KEY_UP) ||
+            gui_stop_menu_calls != stops)
+        {
+            printf("FAIL: Up on first simplified-menu row did not focus close\n");
+            failures++;
+        }
+        frame(dir, "01b_close_dpad_focus", 0, 0);
+        if (!renderer->key(MENU_RENDERER_KEY_SET) ||
+            gui_stop_menu_calls != stops + 1)
+        {
+            printf("FAIL: SET on D-pad-focused close did not close the menu\n");
+            failures++;
+        }
+        if (renderer->key(MENU_RENDERER_KEY_SET) != 0)
+        {
+            printf("FAIL: D-pad close focus survived activation\n");
+            failures++;
+        }
+        renderer->key(MENU_RENDERER_KEY_UP);        // focus the X again
+        if (!renderer->key(MENU_RENDERER_KEY_BACK) ||
+            gui_stop_menu_calls != stops + 1)
+        {
+            printf("FAIL: Back on D-pad-focused close should cancel\n");
+            failures++;
+        }
+        if (renderer->key(MENU_RENDERER_KEY_SET) != 0)
+        {
+            printf("FAIL: Back from close focus did not return to the list\n");
+            failures++;
+        }
+    }
+    set_view(m_expo, NULL, 0);
+    select_entry(m_expo, 1);
+    if (renderer->key(MENU_RENDERER_KEY_UP) != 0)
+    {
+        printf("FAIL: Up on a non-first row should stay in the menu\n");
+        failures++;
+    }
+    select_entry(m_expo, 0);
     set_view(m_overlay, NULL, 0);
 #ifdef LVGL_UI_PROFILE
     // what a full redraw costs (every menu open), without the first
@@ -1349,6 +1394,24 @@ int main(int argc, char **argv)
     renderer->open();
     set_view(m_movie, NULL, 0);
     frame(dir, "20_canon_raw_simple", 1, 0);
+    // D-pad route to the Video OS close button: Up from the top icon row
+    // focuses the orange X tile; SET closes the ML menu.
+    {
+        int stops = gui_stop_menu_calls;
+        if (!renderer->key(MENU_RENDERER_KEY_UP) ||
+            gui_stop_menu_calls != stops)
+        {
+            printf("FAIL: Up on Video OS icon row did not focus close\n");
+            failures++;
+        }
+        frame(dir, "20a_close_dpad_focus", 0, 0);
+        if (!renderer->key(MENU_RENDERER_KEY_SET) ||
+            gui_stop_menu_calls != stops + 1)
+        {
+            printf("FAIL: SET on Video OS D-pad close did not close\n");
+            failures++;
+        }
+    }
     if (host_real_aspect != 12 || host_real_format != 3 || host_real_preview != 1)
     {
         printf("FAIL: open-gate defaults not sent to real ML menus (aspect=%d format=%d preview=%d)\n",

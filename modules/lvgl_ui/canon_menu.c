@@ -130,6 +130,7 @@ struct canon_ui
     int guide_preview;
     int tab_row;                /* 0: top icon tabs active; 1: numbered pages active */
     int content_active;         /* 0: tab navigation only, no item focus ring yet */
+    int close_focus;            /* D-pad focus on the top-right X */
     char note[256];
     int note_warning;
 
@@ -139,6 +140,7 @@ struct canon_ui
     lv_obj_t *page_text[CANON_PAGE_SLOTS];
     lv_obj_t *page_line[CANON_PAGE_SLOTS];
     lv_obj_t *title;
+    lv_obj_t *close_box;
     lv_obj_t *close_glyph;
 
     lv_obj_t *row_box[CANON_ROW_SLOTS];
@@ -1059,7 +1061,7 @@ static void update_standard_page(void)
     for (int i = 0; i < CANON_TAB_SLOTS; i++)
     {
         int active = i == v.tab;
-        int top_row = v.tab_row == 0;
+        int top_row = v.tab_row == 0 && !v.close_focus;
         set_bg(v.tab_box[i], active ? (top_row ? C_ORANGE : C_SWITCH_OFF) : C_TOPBAR);
         set_text_colour(v.tab_text[i], active ? (top_row ? 0x111111 : C_TEXT) : 0xa6a6a6);
     }
@@ -1105,8 +1107,15 @@ static void update_standard_page(void)
             continue;
         }
         int ri = nth_visible_row(page, v.row_scroll + i);
-        fill_row(i, ri, ROW_Y + i * ROW_H, v.content_active && ri == v.focus);
+        fill_row(i, ri, ROW_Y + i * ROW_H,
+                 v.content_active && !v.close_focus && ri == v.focus);
     }
+}
+
+static void update_close_focus(void)
+{
+    set_bg(v.close_box, v.close_focus ? C_ORANGE : C_TOPBAR);
+    set_text_colour(v.close_glyph, v.close_focus ? 0x111111 : 0xd0d0d0);
 }
 
 static void update_open_choice(void)
@@ -1195,7 +1204,8 @@ static void update_text_and_help(void)
     const canon_tab_t *tab = &canon_tabs[v.tab];
     const canon_page_t *page = &canon_pages[tab->page_start + v.page];
     const char *help = "";
-    if (v.note[0]) help = v.note;
+    if (v.close_focus) help = "Close the Magic Lantern menu.";
+    else if (v.note[0]) help = v.note;
     else if (v.open >= 0) help = canon_rows[v.open].help;
     else if (v.focus >= page->row_start && v.focus < page->row_start + page->row_count)
         help = canon_rows[v.focus].help;
@@ -1334,7 +1344,9 @@ void canon_menu_build(lv_obj_t *screen)
     v.title = make_label(v.root, &ml_font_sans_28, 0xb6b6b6, "", 300, 58, 400);
     lv_obj_set_style_text_align(v.title, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
 
-    v.close_glyph = make_label(v.root, &ml_font_sans_28, 0xd0d0d0, "\xC3\x97", 674, 10, 28);
+    /* The X is a real D-pad target: focus turns the tile orange, SET closes. */
+    v.close_box = make_box(v.root, C_TOPBAR, 668, 6, 44, 40);
+    v.close_glyph = make_label(v.close_box, &ml_font_sans_28, 0xd0d0d0, "\xC3\x97", 8, 5, 28);
     lv_obj_set_style_text_align(v.close_glyph, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
 
     for (int i = 0; i < CANON_ROW_SLOTS; i++)
@@ -1437,6 +1449,7 @@ void canon_menu_close(void)
 {
     home_active = 0;
     v.open = -1;
+    v.close_focus = 0;
     if (v.guide_preview) set_guide_preview_mode(0);
     v.guide_preview = 0;
     v.note[0] = 0;
@@ -1474,6 +1487,7 @@ void canon_menu_redraw(const struct menu_view_state *state)
     if (v.open >= 0) update_open_choice();
     else update_standard_page();
     update_text_and_help();
+    update_close_focus();
 }
 
 const char *canon_menu_resolution_readout(void)
@@ -1490,6 +1504,36 @@ int canon_menu_key(enum menu_renderer_key key)
     {
         if (key == MENU_RENDERER_KEY_SET || key == MENU_RENDERER_KEY_BACK)
             set_guide_preview_mode(0);
+        return 1;
+    }
+
+    if (v.close_focus)
+    {
+        if (key == MENU_RENDERER_KEY_SET)
+        {
+            v.close_focus = 0;
+            gui_stop_menu();
+        }
+        else if (key == MENU_RENDERER_KEY_DOWN || key == MENU_RENDERER_KEY_LEFT ||
+                 key == MENU_RENDERER_KEY_BACK)
+        {
+            v.close_focus = 0;
+            v.tab_row = 0;
+            v.content_active = 0;
+        }
+        v.note[0] = 0;
+        v.note_warning = 0;
+        return 1;
+    }
+
+    /* D-pad route to the close button: Up from the top icon row, or Right
+     * past the last tab.  SET closes; Down/Left returns to the icon row. */
+    if (v.open < 0 && !v.content_active && v.tab_row == 0 &&
+        key == MENU_RENDERER_KEY_UP)
+    {
+        v.close_focus = 1;
+        v.note[0] = 0;
+        v.note_warning = 0;
         return 1;
     }
 
@@ -1593,6 +1637,13 @@ int canon_menu_key(enum menu_renderer_key key)
             /* At the icon row Left/Right changes the top-level tab. */
             if (!v.content_active && v.tab_row == 0)
             {
+                if (step > 0 && v.tab == CANON_TAB_COUNT - 1)
+                {
+                    v.close_focus = 1;
+                    v.note[0] = 0;
+                    v.note_warning = 0;
+                    return 1;
+                }
                 v.tab = (v.tab + step + CANON_TAB_COUNT) % CANON_TAB_COUNT;
                 tab = &canon_tabs[v.tab];
                 v.page = 0;

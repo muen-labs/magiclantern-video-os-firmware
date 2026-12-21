@@ -212,6 +212,9 @@ enum { HELP_LINE_HELP, HELP_LINE_WARNING, HELP_LINE_HELP2 };
 static struct semaphore *lvgl_ui_sem = NULL;
 static int display_wanted = 0;
 static int close_hittable = 0;
+/* D-pad focus on the top-right X.  Touch already hit-tests the same widget;
+ * with buttons, Up from the first visible row focuses it and SET activates. */
+static int close_focused = 0;
 
 // Theme colour, as LVGL should get it (see lvgl_port_colour_hex())
 static lv_color_t ui_colour(uint32_t rgb)
@@ -560,7 +563,8 @@ static void update_tabs(struct menu_view_state *state)
         if (i++ < first)
             continue;
         lv_obj_t *tab = ui.tabs[slot++];
-        int sel = (m == state->selected_menu);
+        /* While the X has focus, don't draw a second focus-coloured widget. */
+        int sel = (m == state->selected_menu) && !close_focused;
         set_hidden(tab, 0);
         set_bg_if_changed(tab, sel ? (state->customize_mode ? THEME_WARN : THEME_ACCENT) : THEME_PANEL);
         lv_obj_t *label = lv_obj_get_child(tab, 0);
@@ -1032,7 +1036,7 @@ static int update_rows(struct menu_view_state *state)
     int jump = (menu != last_menu || first != last_first || lv);
     last_menu = menu;
     last_first = first;
-    update_highlight(sel_entry != NULL ? sel_row : -1, jump);
+    update_highlight((close_focused || sel_entry == NULL) ? -1 : sel_row, jump);
 
     if (!lv_obj_is_hidden(ui.bottombar))
         scroll_help(state);
@@ -1140,6 +1144,7 @@ static int lvgl_ui_open(void)
     memset(&stats, 0, sizeof(stats));
     stats.open_us = now_us();
     display_wanted = 1;
+    close_focused = 0;
     next_frame_ms = 0;
     give_semaphore(lvgl_ui_sem);
     // The Canon-style video menu is the home screen of this branch's ML
@@ -1154,6 +1159,7 @@ static void lvgl_ui_close(void)
     take_semaphore(lvgl_ui_sem, 0);
     display_wanted = 0;
     close_hittable = 0;
+    close_focused = 0;
     next_frame_ms = 0;
     canon_menu_close();
     lvgl_port_heap_usage(&stats.heap_peak, &stats.heap_total);
@@ -1240,6 +1246,7 @@ static int lvgl_ui_redraw(int full_redraw)
     set_hidden(ui.topbar, 0);
     set_hidden(ui.body, 0);
     set_hidden(ui.bottombar, 0);
+    set_bg_if_changed(ui.close, close_focused ? THEME_ACCENT : THEME_ROW_SEL);
 
     update_mode(&state);
     if (state.page != NULL)
@@ -1306,12 +1313,65 @@ static int lvgl_ui_touch(int x, int y)
     return 1;
 }
 
+/* Is the selected row the first one the simplified menu shows?  That is
+ * the row where Up leaves the list and moves onto the top-right X. */
+static int selected_is_first_visible(const struct menu_view_state *state)
+{
+    struct menu *menu = state->submenu ? state->submenu : state->selected_menu;
+    if (menu == NULL)
+        return 0;
+    struct menu_entry *first = NULL;
+    for (struct menu_entry *e = menu->children; e != NULL; e = e->next)
+    {
+        if (!menu_entry_is_visible(e))
+            continue;
+        if (first == NULL)
+            first = e;
+        if (e->selected)
+            return e == first;
+    }
+    return 0;
+}
+
 static int lvgl_ui_key(enum menu_renderer_key key)
 {
     struct menu_view_state state = { 0 };
     menu_get_view_state(&state);
     if (canon_menu_is_active(&state))
+    {
+        close_focused = 0;
         return canon_menu_key(key);
+    }
+
+    if (close_focused)
+    {
+        if (key == MENU_RENDERER_KEY_SET)
+        {
+            close_focused = 0;
+            gui_stop_menu();
+        }
+        else if (key == MENU_RENDERER_KEY_BACK || key == MENU_RENDERER_KEY_DOWN ||
+                 key == MENU_RENDERER_KEY_LEFT || key == MENU_RENDERER_KEY_RIGHT)
+        {
+            close_focused = 0; // back to the unchanged row selection
+        }
+        /* Up on the X stays there (and absorbs key repeat). */
+        return 1;
+    }
+
+    /* D-pad route to the X: Up from the first visible row of a normal
+     * simplified-menu page.  Editing, help, text pages and the transparent
+     * LiveView menu keep their own key handling. */
+    if (key == MENU_RENDERER_KEY_UP &&
+        state.selected_menu != NULL &&
+        state.page == NULL &&
+        !state.edit_mode && !state.help_active && !state.junkie &&
+        !state.lv_transparent_mode &&
+        selected_is_first_visible(&state))
+    {
+        close_focused = 1;
+        return 1;
+    }
 
     /*
      * The 70D touchscreen maps a tap to Q/back; renderer hit-testing is

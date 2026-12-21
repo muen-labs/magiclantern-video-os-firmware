@@ -90,6 +90,7 @@ static const struct { const char *en; const char *ja; } ja_table[] = {
     { "Choose one of our five Video OS cropmark guides: Academy, Cinemascope, Square, Vertical or Widescreen.", "5つの Video OS クロップマークガイド（Academy／Cinemascope／Square／Vertical／Widescreen）から選びます。" },
     { "Choose the sensor readout. FULL WIDTH is the tested 3×3 mode.", "センサーの読み取り値を選択します。 FULL WIDTH はテスト済みの 3×3 モードです。" },
     { "Chroma and saturation scope.", "彩度と彩度の範囲。" },
+    { "Close the Magic Lantern menu.", "Magic Lantern メニューを閉じる。" },
     { "Cloudy", "曇り" },
     { "Cropmarks", "クロップマーク" },
     { "Cropmarks preview", "クロップマークプレビュー" },
