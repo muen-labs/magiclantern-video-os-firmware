@@ -199,7 +199,7 @@ No item focus border appears on open or after changing tab/page. Down moves
   - Cropmarks master, Marker choice, Show in photo mode and Show in PLAY mode;
   - REC/STBY notify (`OFF`, Red Crossout, REC/STBY);
   - Tally (`videoos.tally.enabled` in core config, default OFF; native HUD
-    red recording frame and red top header, white REC dot/label, no module).
+    red recording frame with the top line below the black header, no module).
 - **Five custom cropmark BMPs** in `data/cropmks_videoos/`:
   - `Academy.bmp` — 1.37:1, 527×384
   - `Cinemascope.bmp` — 2.39:1, 720×301
@@ -225,8 +225,9 @@ opacity is approximated by a periodic red dither, not real alpha blending.
 - Screen overlay and scope settings.
 - Cropmark engine settings and the custom BMP pack.
 - REC/STBY notify setting.
-- Tally toggle writes and saves the native HUD config. Tally overlay is built;
-  the red frame still needs its on-camera check.
+- Tally toggle writes and saves the native HUD config. The rev2 red frame was
+  camera-confirmed; its top line now sits below the black header and needs a
+  confirmation photo. The rev3 all-red header was reverted after instability.
 - Shutter fine-tuning timer trim, with resulting-shutter readout.
 - Premiere-style vectorscope code and its prototype design.
 - Host LVGL menu tests (`modules/lvgl_ui/host_test`), including cropmark
