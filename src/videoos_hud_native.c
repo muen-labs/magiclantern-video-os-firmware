@@ -19,6 +19,7 @@
 #include "consts.h"
 #include "zebra.h"
 #include "videoos_hud_native.h"
+#include "videoos_tally.h"
 
 #ifdef FEATURE_VIDEOOS_HUD_NATIVE
 
@@ -44,6 +45,7 @@ static int vo70_status_w;
 static volatile int vo70_write_speed_x100 = -1;
 static volatile int vo70_write_speed_fits;
 static int vo70_vu_drawn;
+static int vo70_tally_top_on;
 
 void videoos_hud_native_write_speed_update(int speed_x100, int fits)
 {
@@ -212,6 +214,22 @@ static void vo70_draw_top(void)
                    "%s", sbuf);
     }
 
+    /* Optional recording tally: tally.mo owns the side and bottom edges;
+     * the HUD owns only the top edge inside its opaque strip.  Paint on
+     * transition, not every tick, to avoid flicker. */
+    int tally_top = RECORDING && get_config_var(VIDEOOS_TALLY_ENABLED_KEY) != 0;
+    if (tally_top)
+    {
+        if (first || resumed || !vo70_tally_top_on)
+            bmp_fill(COLOR_RED, 0, y, VON_W, VIDEOOS_TALLY_EDGE);
+        vo70_tally_top_on = 1;
+    }
+    else if (vo70_tally_top_on)
+    {
+        bmp_fill(COLOR_BLACK, 0, y, VON_W, VIDEOOS_TALLY_EDGE);
+        vo70_tally_top_on = 0;
+    }
+
     vo70_drawn = 1;
     vo70_drawn_y = y;
     vo70_last_draw_ms = now;
@@ -239,6 +257,7 @@ int videoos_hud_native_redraw(int top, int bottom)
         bmp_fill(COLOR_EMPTY, 0, vo70_drawn_y, VON_W, VON_BAR_H);
         vo70_drawn = 0;
         vo70_status_state = -1;
+        vo70_tally_top_on = 0;
     }
     if (!RECORDING)
     {

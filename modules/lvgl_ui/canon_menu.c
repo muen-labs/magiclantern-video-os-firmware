@@ -663,6 +663,8 @@ static void sync_overlay_values_from_camera(void)
     if (n >= 0 && n <= 3) overlay_set_value("sdFrequency", sd_frequency_text[n]);
     n = get_config_var("sd.sd_access_mode");
     if (n == 0 || n == 1) overlay_set_value("accessMode", n ? "SDR104" : "SDR50");
+    n = get_config_var("tally.enabled");
+    if (n == 0 || n == 1) overlay_set_value("tally", n ? "ON" : "OFF");
 }
 
 static int row_visible(int row_index)
@@ -1683,6 +1685,24 @@ int canon_menu_key(enum menu_renderer_key key)
                     {
                         snprintf(v.note, sizeof(v.note), "%s", "Could not change RAW video on the camera.");
                         v.note_warning = 1;
+                    }
+                }
+                else if (strcmp(row->id, "tally") == 0)
+                {
+                    int on = !was_on;
+                    if (!set_config_var("tally.enabled", on ? 1 : 0))
+                    {
+                        values[row->value_id] = was_on ? "ON" : "OFF";
+                        snprintf(v.note, sizeof(v.note), "%s",
+                                 "Could not save Tally. Is tally.mo enabled?");
+                        v.note_warning = 1;
+                    }
+                    else
+                    {
+                        config_save();
+                        snprintf(v.note, sizeof(v.note), "%s",
+                                 "Saved. Tally appears only while recording.");
+                        v.note_warning = 0;
                     }
                 }
                 else

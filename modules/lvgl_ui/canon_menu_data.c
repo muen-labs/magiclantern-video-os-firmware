@@ -302,6 +302,7 @@ const canon_row_t canon_rows[CANON_ROW_COUNT] = {
     { "cropBitmap", "Marker", "Choose one of our five Video OS cropmark guides: Academy, Cinemascope, Square, Vertical or Widescreen.", 77, 219, 5, 76, 1 },
     { "cropPhoto", "Show in photo mode", "Show cropmarks outside movie mode. ON displays them in still photo mode.", 78, 0, 0, 76, 0 },
     { "cropPlay", "Show in PLAY mode", "Also show cropmarks while playing back images.", 79, 0, 0, 76, 0 },
+    { "tally", "Tally", "Show a red frame around LiveView while recording.", 81, 0, 0, 0xffff, 0 },
 };
 
 const canon_page_t canon_pages[CANON_PAGE_COUNT] = {
@@ -314,7 +315,7 @@ const canon_page_t canon_pages[CANON_PAGE_COUNT] = {
     { "", 26, 6 },
     { "", 32, 6 },
     { "", 38, 3 },
-    { "", 69, 4 },
+    { "", 69, 5 },
     { "", 41, 11 },
     { "", 52, 7 },
     { "", 59, 3 },
@@ -413,4 +414,5 @@ const char *const canon_value_initial[CANON_VALUE_COUNT] = {
     "ON",
     "OFF",
     "",
+    "OFF",
 };

@@ -635,12 +635,14 @@ static int host_rec_notify = 1;
 static int host_shutter_finetune = 0;
 static int host_sd_overclock = 1;       /* persisted sd_clock setting: 160 MHz */
 static int host_sd_access_mode = 1;      /* SDR104 */
+static int host_tally_enabled = 0;       /* optional tally module: default OFF */
 static int host_config_saves = 0;
 
 int get_config_var(const char *name)
 {
     if (strcmp(name, "sd.sd_overclock") == 0) return host_sd_overclock;
     if (strcmp(name, "sd.sd_access_mode") == 0) return host_sd_access_mode;
+    if (strcmp(name, "tally.enabled") == 0) return host_tally_enabled;
     return 0;
 }
 
@@ -654,6 +656,11 @@ int set_config_var(const char *name, int value)
     if (strcmp(name, "sd.sd_access_mode") == 0 && value >= 0 && value <= 1)
     {
         host_sd_access_mode = value;
+        return 1;
+    }
+    if (strcmp(name, "tally.enabled") == 0 && value >= 0 && value <= 1)
+    {
+        host_tally_enabled = value;
         return 1;
     }
     return 0;
@@ -1862,6 +1869,24 @@ int main(int argc, char **argv)
     if (host_crop_play != 1)
     {
         printf("FAIL: Show in PLAY mode did not drive Cropmarks/Show in PLAY mode\n");
+        failures++;
+    }
+    // Tally: the new Screen row must write the real optional module config.
+    renderer->key(MENU_RENDERER_KEY_DOWN);         // Tally
+    int saves_before_tally = host_config_saves;
+    renderer->key(MENU_RENDERER_KEY_SET);          // OFF -> ON
+    if (host_tally_enabled != 1 || host_config_saves != saves_before_tally + 1)
+    {
+        printf("FAIL: Tally ON did not save module config (value=%d saves=%d)\n",
+               host_tally_enabled, host_config_saves - saves_before_tally);
+        failures++;
+    }
+    frame(dir, "59b_canon_tally_on", 0, 0);
+    renderer->key(MENU_RENDERER_KEY_SET);          // ON -> OFF
+    if (host_tally_enabled != 0 || host_config_saves != saves_before_tally + 2)
+    {
+        printf("FAIL: Tally OFF did not save module config (value=%d saves=%d)\n",
+               host_tally_enabled, host_config_saves - saves_before_tally);
         failures++;
     }
     renderer->close();

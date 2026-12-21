@@ -206,6 +206,21 @@ writes the real `Movie → REC/STBY notify` choice:
 The card was set to `rec.notify = 0` (OFF) after this build. Choose `REC/STBY`
 if you still want ML's small text indicator, but not the crossout frame.
 
+**Optional Tally row (Screen, first page).** `tally.mo` is a separate optional
+module; its empty enable file is `ML/SETTINGS/tally.en`. The feature setting
+is `tally.enabled` in `ML/SETTINGS/tally.cfg`, default **OFF**. The new
+Screen → Tally toggle writes that real module config and saves it immediately.
+It is available only while `tally.mo` is loaded; removing the module turns the
+row back OFF and removes all drawing.
+
+While Movie LiveView is recording, the module paints the outer 4px left,
+right and bottom edges red. The native top HUD paints the top edge because it
+owns that strip; both use the same topbar origin. The frame is steady,
+centre-free and cleared on stop/menu/Global Draw OFF. It is visual only: no
+Canon setting, overlay recording or MLV data is changed. Host frame
+`59b_canon_tally_on` checks the toggle writes and saves the real config.
+Camera validation of the actual red frame is still pending.
+
 **Half-shutter fix (mlv_lite.mo):** `raw_rec_should_preview()` previously made
 `Preview=Real-time` return to ML Framing preview whenever a long half-shutter
 press was detected. That is the slow redraw seen while acquiring focus. In the
@@ -401,7 +416,8 @@ and Vectorscope/Spotmeter toggles. Frames55–59 cover Cropmarks ON, the
 five custom bitmap choices, the inverted `Show in photo mode` value and
 `Show in PLAY mode`; frames60–62 cover REC/STBY notify reading Red Crossout
 and writing OFF / REC/STBY. The host stub asserts that those rows reached the
-real menu paths with the right integer values or BMP name. It passes (`PASS`) with
+real menu paths with the right integer values or BMP name. Frame59b checks
+the new Screen → Tally toggle saves `tally.enabled` ON and OFF. It passes (`PASS`) with
 `l8 unhandled 0, unused draws 0`; the LVGL heap peak is about79.8 kB on the
 64-bit host. The70D build uses a96 kB LVGL pool.
 

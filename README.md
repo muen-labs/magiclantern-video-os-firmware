@@ -197,7 +197,8 @@ No item focus border appears on open or after changing tab/page. Down moves
   - Shutter fine-tuning under Shutter (real ML timer trim; displays the
     resulting shutter speed, e.g. 1/50.0 → 1/49.9 at +2 steps on 24p);
   - Cropmarks master, Marker choice, Show in photo mode and Show in PLAY mode;
-  - REC/STBY notify (`OFF`, Red Crossout, REC/STBY).
+  - REC/STBY notify (`OFF`, Red Crossout, REC/STBY);
+  - Tally (`tally.enabled` in the optional `tally.mo` module, default OFF).
 - **Five custom cropmark BMPs** in `data/cropmks_videoos/`:
   - `Academy.bmp` — 1.37:1, 527×384
   - `Cinemascope.bmp` — 2.39:1, 720×301
@@ -223,6 +224,8 @@ opacity is approximated by a periodic red dither, not real alpha blending.
 - Screen overlay and scope settings.
 - Cropmark engine settings and the custom BMP pack.
 - REC/STBY notify setting.
+- Tally toggle writes and saves the optional module config. Tally module and
+  HUD overlay are built; the red frame still needs its on-camera check.
 - Shutter fine-tuning timer trim, with resulting-shutter readout.
 - Premiere-style vectorscope code and its prototype design.
 - Host LVGL menu tests (`modules/lvgl_ui/host_test`), including cropmark
