@@ -712,6 +712,9 @@ static void sync_overlay_values_from_camera(void)
     n = get_config_var("videoos.tally.enabled");
     if (n == 0 || n == 1) overlay_set_value("tally", n ? "ON" : "OFF");
     overlay_set_value("theme", video_themes[video_theme_index()].label);
+    /* The saved language also drives canon_i18n at module init.  Reflect that
+     * actual boot state in the picker instead of leaving the initial English. */
+    overlay_set_value("language", videoos_menu_language ? "日本語" : "English");
 }
 
 static int row_visible(int row_index)
@@ -1566,6 +1569,13 @@ void canon_menu_redraw(const struct menu_view_state *state)
 const char *canon_menu_resolution_readout(void)
 {
     return resbuf;
+}
+
+/* Display value of the saved language row (also used by the host boot test). */
+const char *canon_menu_language_readout(void)
+{
+    int id = find_value_id("language");
+    return id >= 0 ? values[id] : "";
 }
 
 int canon_menu_key(enum menu_renderer_key key)

@@ -20,6 +20,14 @@ speaker. Technical testing passes; wording can be refined from camera feedback.
 - ML's symbol font bytes (SYM_*) still convert before the Japanese lookup;
   translating beforehand corrupted UTF-8 into question marks (caught by the
   host screenshot and fixed).
+- **Boot readout sync:** a saved `videoos.language=1` activates Japanese at
+  module init, but the Language picker is initialized from the English
+  prototype values. `sync_overlay_values_from_camera()` now writes the real
+  selected language into that row as the menu is built, so first boot shows
+  Japanese text with 日本語 already selected. Host test `HOST_BOOT_JAPANESE=1`
+  reproduces the saved-language boot state and asserts both active translation
+  and the picker readout. Switching the row now only changes the value as
+  expected (and saves it).
 
 ## Coverage
 

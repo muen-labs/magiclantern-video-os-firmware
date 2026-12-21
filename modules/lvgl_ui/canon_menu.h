@@ -26,5 +26,6 @@ int canon_menu_key(enum menu_renderer_key key);
 
 /* The gray raster readout shown next to Aspect ratio (e.g. "1824 × 1216"). */
 const char *canon_menu_resolution_readout(void);
+const char *canon_menu_language_readout(void);
 
 #endif

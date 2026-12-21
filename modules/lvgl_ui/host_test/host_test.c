@@ -936,6 +936,9 @@ int main(int argc, char **argv)
     host_double_buffered = (db != NULL && db[0] == '1');
     const char *lr = getenv("HOST_LOW_RES");
     host_low_res = (lr != NULL && lr[0] == '1');
+    int boot_japanese = getenv("HOST_BOOT_JAPANESE") != NULL;
+    if (boot_japanese)
+        videoos_menu_language = 1;
 
     // 0xee marks "never written"; it's not a valid index for us
     memset(vram, 0xee, sizeof(vram));
@@ -946,6 +949,25 @@ int main(int argc, char **argv)
     {
         printf("FAIL: module init\n");
         return 1;
+    }
+
+    if (boot_japanese)
+    {
+        /* Simulate a reboot with videoos.language=1 already loaded.  The
+         * renderer must start Japanese AND the picker must show 日本語 immediately,
+         * before the user toggles the row. */
+        renderer->open();
+        set_view(m_overlay, NULL, 0);
+        frame(dir, "00_boot_saved_japanese", 0, 0);
+        if (strcmp(canon_i18n("Shutter"), "シャッター") != 0
+            || strcmp(canon_menu_language_readout(), "日本語") != 0)
+        {
+            printf("FAIL: boot with saved Japanese did not synchronize active language/readout\n");
+            failures++;
+        }
+        canon_i18n_set_language("English");
+        videoos_menu_language = 0;
+        renderer->close();
     }
 
     // menu_open(): open, then the first frame is a full redraw
