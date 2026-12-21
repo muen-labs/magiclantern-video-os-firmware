@@ -231,6 +231,10 @@ static int set_text_if_changed(lv_obj_t *label, const char *text)
     // one static buffer is fine
     static char utf8[512];
     text = lvgl_font_to_utf8(text, utf8, sizeof(utf8));
+    /* Display-only lookup: ML menu names/choices/help stay English in the
+     * engine, so setter lookups and callbacks keep using their original text.
+     * Translate after converting legacy ML symbol bytes to UTF-8. */
+    text = canon_i18n(text);
     const char *old = lv_label_get_text(label);
     if (old != NULL && strcmp(old, text) == 0)
         return 0;
@@ -803,7 +807,7 @@ static void update_help(struct menu_view_state *state, struct menu_entry *entry,
     set_help_line(HELP_LINE_HELP2, help2, THEME_TEXT_DIM);
     if (state->customize_mode)
         set_help_line(HELP_LINE_HELP2,
-                      canon_i18n("SET: toggle My Menu / hidden. Q: back. Exit Customize Menus when done."),
+                      "SET: toggle My Menu / hidden. Q: back. Exit Customize Menus when done.",
                       THEME_WARN);
 }
 
@@ -985,8 +989,8 @@ static int update_rows(struct menu_view_state *state)
         set_hidden(row->rinfo, info.rinfo[0] == '\0');
         if (state->customize_mode)
         {
-            const char *mark = e->starred ? canon_i18n("My Menu") :
-                               e->hidden  ? canon_i18n("Hidden") : "";
+            const char *mark = e->starred ? "My Menu" :
+                               e->hidden  ? "Hidden" : "";
             uint32_t mark_colour = e->starred ? THEME_ON :
                                    e->hidden  ? THEME_CUSTOM_HIDE : THEME_TEXT_DIM;
             set_text_if_changed(row->rinfo, mark);
@@ -1413,6 +1417,7 @@ static unsigned int lvgl_ui_init()
         return 1;
     if (menu_renderer_register(&lvgl_renderer) != 0)
         return 1;
+    canon_i18n_set_language(videoos_menu_language ? "日本語" : "English");
     // all of ML's text in the same fonts as the menu
     lvgl_font_install();
     return 0;

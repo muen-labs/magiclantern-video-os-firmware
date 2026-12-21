@@ -267,6 +267,14 @@ from the shared source; on-camera confirmation is pending.
 **[Localization scope: all 25 stock languages](docs/LOCALIZATION-SCOPE.md).**
 Only Video OS is in scope; the simplified ML renderer remains as it is.
 
+**Japanese for the simplified ML settings menu.** Selecting 日本語 in
+Preferences now also translates the simplified LVGL ML renderer at display
+time (after ML symbol-to-UTF-8 conversion); ML keeps its native English keys
+for comparisons and property writes. The shared `videoos.language` setting is
+saved and restored at boot. See [ML menu Japanese](docs/ML-MENU-JAPANESE.md)
+for coverage, the expanded font/table size and remaining dynamic warnings.
+This is separate from the paused all-25-languages scope.
+
 **Half-shutter fix (mlv_lite.mo):** `raw_rec_should_preview()` previously made
 `Preview=Real-time` return to ML Framing preview whenever a long half-shutter
 press was detected. That is the slow redraw seen while acquiring focus. In the

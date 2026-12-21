@@ -1,5 +1,10 @@
 # Scope — complete Video OS localization
 
+> **Status note:** All-25-language scope is on hold. A separate, narrower
+> Japanese pass now covers the simplified ML settings renderer as well as the
+> existing custom Video OS table; see `docs/ML-MENU-JAPANESE.md`. The matrix
+> below remains the scope for all other Canon languages.
+
 **Target:** every user-visible text in the custom Video OS menu, selectable in
 all **25 Camera menu languages listed for the EOS 70D and EOS 6D**. This is a
 scope, not an estimate of translation accuracy or a delivery promise for a
@@ -75,9 +80,10 @@ The current menu offers only English and 日本語.
 ### Out of scope for this work
 
 - Canon's own menus, help screens and supplied firmware translations.
-- The simplified stock ML menu (`lvgl_menu.c`, Expo/Modules etc.); it remains
-  in its existing ML language behaviour. Only the custom Video OS renderer is
-  localized.
+- Other-language translation of the simplified stock ML menu (`lvgl_menu.c`,
+  Expo/Modules etc.). Japanese is covered by the separate ML-menu pass; the
+  remaining 23 locales in this scope are for custom Video OS only unless that
+  pass is extended.
 - Native HUD symbols/abbreviations (`STBY`, `REC`, `RAW`, `MB/s`, `°C`) and
   numeric readouts; they stay unchanged. The red tally frame has no text.
 - Translating camera-internal menu lookup names, config keys, option values

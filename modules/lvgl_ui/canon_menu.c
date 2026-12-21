@@ -126,8 +126,10 @@ static const struct video_theme_tokens video_themes[] =
 
 #ifdef MODULE
 CONFIG_INT("videoos.theme", videoos_menu_theme, 0);
+CONFIG_INT("videoos.language", videoos_menu_language, 0);
 #else
 int videoos_menu_theme = 0;
+int videoos_menu_language = 0;
 #endif
 
 static int video_theme_index(void)
@@ -928,7 +930,9 @@ static void apply_option(const canon_option_t *option)
         refresh_resolution_text();
     if (strcmp(row->id, "language") == 0)
     {
+        videoos_menu_language = option_index;
         canon_i18n_set_language(option->label);
+        config_save();
         close_options();
         v.focus = (int)(row - canon_rows);
         if (!canon_i18n_supported(option->label))
@@ -1825,8 +1829,9 @@ MODULE_PROPHANDLERS_START()
     MODULE_PROPHANDLER(PROP_VIDEO_MODE)
 MODULE_PROPHANDLERS_END()
 
-/* Persist the Video OS-only theme.  Simplified ML menus never read it. */
+/* Persist the Video OS theme and shared menu language (Video OS + simplified ML). */
 MODULE_CONFIGS_START()
     MODULE_CONFIG(videoos_menu_theme)
+    MODULE_CONFIG(videoos_menu_language)
 MODULE_CONFIGS_END()
 #endif

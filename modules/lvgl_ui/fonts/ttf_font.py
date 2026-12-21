@@ -103,11 +103,12 @@ def main():
     fonts = [ImageFont.truetype(path, size) for path in sys.argv[4:]]
     files = [path.split('/')[-1] for path in sys.argv[4:]]
 
-    # Japanese glyphs are needed only for the Canon menu's primary text
-    # sizes (28px rows/options, 22px long labels, 18px help/detail).
+    # Japanese glyphs cover both custom Video OS text (28px rows/options,
+    # 22px long labels, 18px help/detail) and the simplified ML renderer
+    # (20px normal rows and 24px low-resolution rows; 28px close glyph).
     symbols = list(SYMBOLS)
     japanese_chars = os.path.join(os.path.dirname(__file__), 'japanese-chars.txt')
-    if size in (18, 22, 28) and os.path.exists(japanese_chars):
+    if size in (18, 20, 22, 24, 28) and os.path.exists(japanese_chars):
         with open(japanese_chars, encoding='utf-8') as f:
             for line in f:
                 symbols += [ord(ch) for ch in line.strip() if ord(ch) > 0x7f]

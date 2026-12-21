@@ -1581,17 +1581,29 @@ int main(int argc, char **argv)
     renderer->key(MENU_RENDERER_KEY_SET);          // open language list (English current)
     for (int i = 0; i < 24; i++) renderer->key(MENU_RENDERER_KEY_DOWN); // 日本語 is last
     frame(dir, "36_canon_language_list_jp", 0, 0);
+    int saves_before_language = host_config_saves;
     renderer->key(MENU_RENDERER_KEY_SET);          // apply 日本語
     frame(dir, "37_canon_japanese_mymenu", 0, 0);
-    if (strcmp(canon_i18n("Resolution"), "解像度") != 0
+    if (videoos_menu_language != 1 || host_config_saves != saves_before_language + 1
+        || strcmp(canon_i18n("Resolution"), "解像度") != 0
         || strcmp(canon_i18n("Aspect ratio"), "アスペクト比") != 0
         || strcmp(canon_i18n("Hidden"), "非表示") != 0
+        || strcmp(canon_i18n("Shutter"), "シャッター") != 0
+        || strcmp(canon_i18n("Intervalometer"), "インターバル撮影") != 0
+        || strcmp(canon_i18n("Adjust Kelvin white balance."),
+                  "ケルビン色温度のホワイトバランスを調整します。") != 0
         || strcmp(canon_i18n("Use Left/Right to trim shutter timing in ±1 steps (range -500...+500). 0 is OFF. Adjust until the shutter reads 180°."),
                   "L/R キーでシャッタータイミングを ±1 ステップで調整します（範囲 -500...+500）。0 は OFF。シャッターが 180° になるまで調整します。") != 0)
     {
         printf("FAIL: Japanese lookup\n");
         failures++;
     }
+    renderer->close();
+    // The same Japanese language preference must also reach the simplified
+    // ML renderer. Its English label "Shutter" is translated only at display.
+    renderer->open();
+    set_view(m_expo, NULL, 0);
+    frame(dir, "37b_simplified_ml_japanese", 0, 0);
     renderer->close();
     renderer->open();
     set_view(m_movie, NULL, 0);
@@ -1603,6 +1615,7 @@ int main(int argc, char **argv)
         failures++;
     }
     canon_i18n_set_language("English");
+    videoos_menu_language = 0;
     renderer->close();
 
     // Shutter fine-tuning lives directly under Shutter on the Exposure tab.

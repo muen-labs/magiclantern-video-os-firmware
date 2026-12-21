@@ -207,6 +207,12 @@ No item focus border appears on open or after changing tab/page. Down moves
   - Startup HUD sync: the first custom top-strip draw now draws the stock
     bottom strip in the same BMP-locked pass, removing the visible boot delay
     before the bottom strip appeared. Normal later cadence is unchanged.
+  - Shared Japanese language setting: Preferences → page 2 → Language now
+    persists as `videoos.language` in `lvgl_ui.cfg`. In addition to Video OS,
+    the simplified ML settings renderer translates setting names, choices,
+    help and static warnings at display time. ML's original English strings
+    remain the behavior keys. Dynamic numeric warning templates and custom
+    pages are not covered yet. See `docs/ML-MENU-JAPANESE.md`.
 - **Five custom cropmark BMPs** in `data/cropmks_videoos/`:
   - `Academy.bmp` — 1.37:1, 527×384
   - `Cinemascope.bmp` — 2.39:1, 720×301

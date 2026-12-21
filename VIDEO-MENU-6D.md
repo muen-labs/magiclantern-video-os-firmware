@@ -45,6 +45,13 @@ module, settings, SD overclock, Tally and Theme are unchanged.
 
 **Localization scope:** [all 25 stock Canon menu languages](docs/LOCALIZATION-SCOPE.md).
 
+**Japanese ML settings menu (2026-12-21).** The shared LVGL module now
+translates the simplified ML renderer's setting names, option labels, help
+and static warnings when Preferences → Language is 日本語. The choice persists
+as `videoos.language` in `lvgl_ui.cfg`. Source: `modules/lvgl_ui`; same
+camera-neutral `lvgl_ui.mo` for both bodies. Dynamic numeric warnings and
+custom pages remain follow-up work; see [ML menu Japanese](docs/ML-MENU-JAPANESE.md).
+
 Branch: `video-os-6d`, forked from `video-os-canon-menu` at `481e7a3a2`.
 The 6D is Magic Lantern platform `6D.116` (DIGIC 5+, 720 × 480 main LCD,
 **no touchscreen**). The official ML reference is the 2025-06-20
