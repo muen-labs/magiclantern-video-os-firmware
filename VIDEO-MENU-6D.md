@@ -28,6 +28,15 @@ baseline is now 3:2 Open Gate / 3x3 only (1824x1216, 24-pixel/24p base readout,
 The r3/r5 crop experiment remains in git history but is not part of the
 current build. r2's D-pad close and stock-white-meter changes remain.
 
+**Revision 7 — Tally + video theme switcher (2026-12-21).** Built from the
+accepted shared `feature/theme-switcher` branch. The 6D now has the native
+tally recording frame (core config, default OFF) and the four Video OS accent
+themes. The former SD-card tab is a wrench **Preferences** tab with page 1
+Playback/SD controls and page 2 Theme then Language. The simplified ML
+renderer keeps its fixed blue palette. 6D r7 core `5d6cdb5b…` / sym
+`d9516016…` and the shared lvgl_ui.mo `ff167f1e…` are installed for camera
+test; camera confirmation of tally/theme on 6D is pending.
+
 Branch: `video-os-6d`, forked from `video-os-canon-menu` at `481e7a3a2`.
 The 6D is Magic Lantern platform `6D.116` (DIGIC 5+, 720 × 480 main LCD,
 **no touchscreen**). The official ML reference is the 2025-06-20
@@ -49,11 +58,13 @@ one camera-independent build and uses `is_camera("6D", "1.1.6")`.
 ## Shared Video OS features on the 6D
 
 - Seven-tab Canon-style LVGL menu: Exposure, Look, Recording / Media Setup,
-  Audio, Screen, Media & Playback, My Menu.
+  Audio, Screen, Preferences (wrench), My Menu.
 - Real writes for RAW video enable, Aspect ratio, Data format, Preview,
   frame-rate (`PROP_VIDEO_MODE` 24p/30p), Screen → Overlays / Scopes,
   cropmarks, REC/STBY notify, shutter fine-tuning, SD Frequency / Access
   Mode and language.
+- Optional Tally toggle/red recording frame and Video OS accent themes
+  (Orange default, Dark Red, Dark Blue, Dark Green); ML menus stay blue.
 - Premiere-style transparent vectorscope and the five Video OS cropmarks
   (Academy, Cinemascope, Square, Vertical, Widescreen).
 - Always-on native top HUD in Movie LiveView.
