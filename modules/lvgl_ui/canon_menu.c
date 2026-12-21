@@ -19,6 +19,9 @@
 #include <stdio.h>
 #include <string.h>
 
+/* Core-backed camera identity; also stubbed by the host render test. */
+extern int is_camera(const char *model, const char *version);
+
 #include "lvgl.h"
 #include "lvgl_port.h"
 #include "lvgl_font.h"
@@ -73,7 +76,8 @@ LV_FONT_DECLARE(ml_font_sans_28)
 #define CANON_PAGE_SLOTS     5
 #define CANON_ROW_SLOTS      7
 #define CANON_OPTION_SLOTS   6
-#define CANON_MAX_Y           1222
+#define CANON_MAX_Y_70D       1222
+#define CANON_MAX_Y_6D        1216
 
 /* Camera-test scale: 28px primary text (was 20), 48px rows (was 37).
  * Seven rows fit; longer pages scroll to keep the focused row visible. */
@@ -298,6 +302,14 @@ static void sync_fps_value_from_camera(void)
     else if (video_mode_fps == 30) values[fid] = "30p";
 }
 
+/* Full-width 3x3 readout ceiling.  6D: 1216 lines (1824 x 1216 at 3:2);
+ * 70D: 1222 lines (1832 x 1222 at 3:2).  mlv_lite clamps the derived height
+ * to the camera's current jpeg height; these are its 1080p movie values. */
+static int canon_max_y(void)
+{
+    return is_camera("6D", "1.1.6") ? CANON_MAX_Y_6D : CANON_MAX_Y_70D;
+}
+
 static int parse_int_prefix(const char *s)
 {
     while (*s == ' ') s++;
@@ -352,7 +364,8 @@ static void refresh_resolution_text(void)
     if (width <= 0 || n <= 0 || d <= 0) return;
 
     int height = (width * d) / n + 1;
-    if (height > CANON_MAX_Y) height = CANON_MAX_Y;
+    int max_y = canon_max_y();
+    if (height > max_y) height = max_y;
 
     const char *format = qid >= 0 ? values[qid] : "14-bit lossless";
     if (strstr(format, "lossless"))
@@ -1277,6 +1290,13 @@ void canon_menu_build(lv_obj_t *screen)
     v.page = 0;
     v.tab_row = 0;
     for (int i = 0; i < CANON_VALUE_COUNT; i++) values[i] = canon_value_initial[i];
+    /* The prototype's raster readout is 70D-specific.  The 6D's max 3x3
+     * movie readout is 1824 x 1216; the aspect row recomputes below. */
+    if (is_camera("6D", "1.1.6"))
+    {
+        int rid = find_value_id("resolution");
+        if (rid >= 0) values[rid] = "1824 \xC3\x97 1216";
+    }
     sync_fps_value_from_camera();
     refresh_resolution_text();
     apply_real_open_gate_defaults();
@@ -1454,6 +1474,11 @@ void canon_menu_redraw(const struct menu_view_state *state)
     if (v.open >= 0) update_open_choice();
     else update_standard_page();
     update_text_and_help();
+}
+
+const char *canon_menu_resolution_readout(void)
+{
+    return resbuf;
 }
 
 int canon_menu_key(enum menu_renderer_key key)

@@ -375,7 +375,7 @@ ML_SRC_OBJS_00 = \
     fileprefix.o \
     lvinfo.o \
     videoos_hud.o \
-    videoos_hud_70d.o \
+    videoos_hud_native.o \
     builtin-enforcing.o \
     powersave.o \
     ml-cbr.o \

@@ -76,7 +76,7 @@
 #include "ml-cbr.h"
 #include "../../silent/lossless.h"
 #include "ml-cbr.h"
-#include "../../../src/videoos_hud_70d.h"
+#include "../../../src/videoos_hud_native.h"
 
 THREAD_ROLE(RawRecTask);            /* our raw recording task */
 THREAD_ROLE(ShootTask);             /* polling CBR */
@@ -924,7 +924,7 @@ static void videoos_hud_publish_write_speed(void)
     if (fps == 0) return;
     int speed = (res_x * res_y * BPP/8 / 1024) * fps / 1024
         * get_estimated_compression_ratio() / 100 / 10;
-    videoos_hud_70d_write_speed_update(speed, speed < measured_write_speed);
+    videoos_hud_native_write_speed_update(speed, speed < measured_write_speed);
 }
 
 /* for lossless compression: on recording start/stop, in standby

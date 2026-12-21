@@ -7,8 +7,8 @@ for the 70D.
 
 ## What is implemented
 
-- Native BMP drawing in autoexec (`src/videoos_hud_70d.c`), enabled only on the
-  70D by `FEATURE_VIDEOOS_HUD_70D`.
+- Native BMP drawing in autoexec (`src/videoos_hud_native.c`), enabled only on the
+  70D by `FEATURE_VIDEOOS_HUD_NATIVE`.
 - A dark 720 × 32 top strip replacing the stock ML top bar in Movie LiveView.
   It respects Global Draw and menu state: the stock bar remains in the ML menu.
 - Two real audio VU rows styled after Canon's native meter: readable white
@@ -104,7 +104,7 @@ whole 720 × 32 strip and painted all fields on every 100 ms redraw. Revision 5
 paints the background only on first entry, layout change, or return from the
 menu; temperature and write-rate strings use fixed-width opaque fields; the
 STBY/REC rectangle is cleared only when that state changes. The audio task
-now calls `videoos_hud_70d_audio_tick()` every 50 ms while its real meter is
+now calls `videoos_hud_native_audio_tick()` every 50 ms while its real meter is
 active, matching the classic ML meter cadence instead of quantising a second
 animation at 10 Hz.
 
@@ -151,7 +151,7 @@ unchanged segments and gaps are left untouched on the single-buffered LCD.
 
 ## Source map
 
-- `src/videoos_hud_70d.c/.h` — new native top strip and level/time logic.
+- `src/videoos_hud_native.c/.h` — new native top strip and level/time logic.
 - `src/lens.c` — `update_lens_display()` gives the top redraw to the HUD.
-- `platform/70D.112/features.h` — `FEATURE_VIDEOOS_HUD_70D`.
-- `platform/Makefile` — adds `videoos_hud_70d.o`.
+- `platform/70D.112/features.h` — `FEATURE_VIDEOOS_HUD_NATIVE`.
+- `platform/Makefile` — adds `videoos_hud_native.o`.

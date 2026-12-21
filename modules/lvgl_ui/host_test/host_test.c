@@ -16,6 +16,7 @@
 #include <stdarg.h>
 #include <stdint.h>
 #include <string.h>
+#include <stdlib.h>
 #include <time.h>
 
 #include <dryos.h>
@@ -30,6 +31,16 @@
 
 #define SCREEN_W 720
 #define SCREEN_H 480
+/* Core exports is_camera(); the host test represents a 70D by default and
+ * can represent a 6D with HOST_6D=1.  Only canon_menu.c's camera-dependent
+ * raster readout consults it. */
+int is_camera(const char *model, const char *version)
+{
+    if (getenv("HOST_6D"))
+        return strcmp(model, "6D") == 0 && strcmp(version, "1.1.6") == 0;
+    return strcmp(model, "70D") == 0 && strcmp(version, "1.1.2") == 0;
+}
+
 
 // Animation timing, keep in sync with lvgl_menu.c
 #define HELP_HOLD_MS 2500
@@ -1905,6 +1916,17 @@ int main(int argc, char **argv)
     m_debug->entries[1].hidden = 0;
     view.customize_mode = 0;
     renderer->close();
+
+    {
+        const char *raster = canon_menu_resolution_readout();
+        const char *want = getenv("HOST_6D") ? "1824 \xC3\x97 1216" : "1832 \xC3\x97 1222";
+        printf("canon raster readout: %s%s\n", raster, getenv("HOST_6D") ? " (6D)" : " (70D)");
+        if (strcmp(raster, want) != 0)
+        {
+            printf("FAIL: raster readout %s, expected %s\n", raster, want);
+            failures++;
+        }
+    }
 
     host_module_info.deinit();
     if (renderer != NULL)

@@ -19,4 +19,7 @@ void canon_menu_close(void);
 void canon_menu_redraw(const struct menu_view_state *state);
 int canon_menu_key(enum menu_renderer_key key);
 
+/* The gray raster readout shown next to Aspect ratio (e.g. "1824 × 1216"). */
+const char *canon_menu_resolution_readout(void);
+
 #endif

@@ -4,6 +4,13 @@ This is a work-in-progress Magic Lantern fork for the **Canon EOS 70D**
 (firmware 1.1.2). It adds a Canon-style, seven-tab LVGL settings menu and
 connects the monitoring controls to real Magic Lantern settings.
 
+
+> **EOS 6D port — 2026-12-21.** This tree also builds for **EOS 6D, firmware
+> 1.1.6**: the same seven-tab Video OS menu and native top HUD, with the
+> 6D's 1824 × 1216 3:2 readout and button (no-touch) navigation. Built and
+> LVGL host-tested in both 70D and 6D modes; **not yet tested on a physical
+> 6D**. See [CANON-VIDEO-MENU-6D.md](CANON-VIDEO-MENU-6D.md).
+
 ## Why this project exists
 
 **Inspired by the Canon EOS R5 C, this is a “hybrid” camera project.** Stills
@@ -215,7 +222,7 @@ opacity is approximated by a periodic red dither, not real alpha blending.
 ### Not implemented
 
 - **Native always-on 70D HUD.** The new
-  `src/videoos_hud_70d.c` is now linked into the candidate autoexec: a real
+  `src/videoos_hud_native.c` is now linked into the candidate autoexec: a real
   top strip with continuous white ML VU bars and an orange/red square peak
   marker, STBY/REC + `HH:MM:SS`, RAW, live EFIC Celsius, and MLV Lite's
   predicted write rate with its green/amber fit colour. The stock bottom bar

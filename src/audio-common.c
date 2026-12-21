@@ -4,7 +4,7 @@
 #include "raw.h"
 #include "zebra.h"
 #include "ml-cbr.h"
-#include "videoos_hud_70d.h"
+#include "videoos_hud_native.h"
 
 int sound_recording_enabled_canon()
 {
@@ -635,7 +635,7 @@ static void audio_common_task(void * unused)
         if(meters_slept_times >= meters_sleep_cycles) {
             reconfig_audio = audio_meters_step(reconfig_audio);
             meters_slept_times = 0;
-            BMP_LOCK(videoos_hud_70d_audio_tick());
+            BMP_LOCK(videoos_hud_native_audio_tick());
         }
     }
 

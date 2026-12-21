@@ -25,7 +25,7 @@
 #include "dryos.h"
 #include "lens.h"
 #include "videoos_hud.h"
-#include "videoos_hud_70d.h"
+#include "videoos_hud_native.h"
 #include "property.h"
 #include "bmp.h"
 #include "config.h"
@@ -222,8 +222,8 @@ const char * lens_format_dist( unsigned mm)
 void
 update_lens_display(int top, int bottom)
 {
-#ifdef FEATURE_VIDEOOS_HUD_70D
-    if (videoos_hud_70d_redraw(top, bottom))
+#ifdef FEATURE_VIDEOOS_HUD_NATIVE
+    if (videoos_hud_native_redraw(top, bottom))
         return;
 #endif
     if (top) draw_ml_topbar();

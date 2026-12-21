@@ -1,5 +1,5 @@
 /*
- * Video OS native 70D LiveView header.
+ * Video OS native LiveView header (70D, 6D).
  *
  * First proof for the accepted minimal HUD: a compact dark top strip with
  * two real L/R audio meters, STBY/REC + HH:MM:SS:FF, and the white RAW tag.
@@ -18,18 +18,18 @@
 #include "config.h"
 #include "consts.h"
 #include "zebra.h"
-#include "videoos_hud_70d.h"
+#include "videoos_hud_native.h"
 
-#ifdef FEATURE_VIDEOOS_HUD_70D
+#ifdef FEATURE_VIDEOOS_HUD_NATIVE
 
-#define VO70_W 720
-#define VO70_BAR_H 32
+#define VON_W 720
+#define VON_BAR_H 32
 
-#define VO70_VU_X 24
-#define VO70_VU_W 152
-#define VO70_VU_H 12
-#define VO70_VU_GAP 1
-#define VO70_VU_ROW1 3
+#define VON_VU_X 24
+#define VON_VU_W 152
+#define VON_VU_H 12
+#define VON_VU_GAP 1
+#define VON_VU_ROW1 3
 
 /* FULL is the default for this first proof so the meters can be inspected
  * immediately.  RED ONLY follows the accepted automatic-reveal behaviour. */
@@ -47,7 +47,7 @@ static volatile int vo70_write_speed_x100 = -1;
 static volatile int vo70_write_speed_fits;
 static int vo70_vu_drawn;
 
-void videoos_hud_70d_write_speed_update(int speed_x100, int fits)
+void videoos_hud_native_write_speed_update(int speed_x100, int fits)
 {
     vo70_write_speed_x100 = speed_x100;
     vo70_write_speed_fits = fits;
@@ -109,8 +109,8 @@ static void vo70_draw_vu(int bar_y)
     {
         if (vo70_vu_drawn)
         {
-            bmp_fill(COLOR_BLACK, 10, bar_y + VO70_VU_ROW1, 174,
-                     VO70_VU_H * 2 + VO70_VU_GAP);
+            bmp_fill(COLOR_BLACK, 10, bar_y + VON_VU_ROW1, 174,
+                     VON_VU_H * 2 + VON_VU_GAP);
             vo70_vu_drawn = 0;
         }
         return;
@@ -118,10 +118,10 @@ static void vo70_draw_vu(int bar_y)
 
     vo70_vu_drawn = 1;
     uint32_t label_font = FONT(FONT_SMALL, COLOR_WHITE, COLOR_BLACK);
-    bmp_printf(label_font, 10, bar_y + VO70_VU_ROW1, "L");
-    bmp_printf(label_font, 10, bar_y + VO70_VU_ROW1 + VO70_VU_H + VO70_VU_GAP, "R");
-    audio_draw_hud_meter(VO70_VU_X, bar_y + VO70_VU_ROW1,
-                         VO70_VU_W, VO70_VU_H, VO70_VU_GAP);
+    bmp_printf(label_font, 10, bar_y + VON_VU_ROW1, "L");
+    bmp_printf(label_font, 10, bar_y + VON_VU_ROW1 + VON_VU_H + VON_VU_GAP, "R");
+    audio_draw_hud_meter(VON_VU_X, bar_y + VON_VU_ROW1,
+                         VON_VU_W, VON_VU_H, VON_VU_GAP);
 }
 
 static void vo70_draw_status(int bar_y)
@@ -137,26 +137,26 @@ static void vo70_draw_status(int bar_y)
     int gap = 8;
     int dot_w = RECORDING ? 12 : 0;
     int total = dot_w + state_w + gap + tc_w;
-    int x = (VO70_W - total) / 2;
-    int y = bar_y + (VO70_BAR_H - fontspec_font(state_font)->height) / 2;
+    int x = (VON_W - total) / 2;
+    int y = bar_y + (VON_BAR_H - fontspec_font(state_font)->height) / 2;
 
     /* Clear only the previous state/timecode box when STBY <-> REC changes
      * its width (the REC dot makes it wider).  Normal timecode ticks have a
      * fixed width and redraw in place. */
     int recording = RECORDING ? 1 : 0;
     if (vo70_status_state >= 0 && vo70_status_state != recording)
-        bmp_fill(COLOR_BLACK, vo70_status_x, bar_y, vo70_status_w, VO70_BAR_H);
+        bmp_fill(COLOR_BLACK, vo70_status_x, bar_y, vo70_status_w, VON_BAR_H);
 
     if (RECORDING)
     {
-        fill_circle(x + 3, bar_y + VO70_BAR_H / 2, 3, COLOR_RED);
+        fill_circle(x + 3, bar_y + VON_BAR_H / 2, 3, COLOR_RED);
         x += dot_w;
     }
     bmp_printf(state_font, x, y, "%s", state);
     x += state_w + gap;
     bmp_printf(tc_font, x, y, "%s", tc);
     vo70_status_state = recording;
-    vo70_status_x = (VO70_W - total) / 2;
+    vo70_status_x = (VON_W - total) / 2;
     vo70_status_w = total;
 }
 
@@ -169,7 +169,7 @@ static void vo70_draw_top(void)
     if (first && vo70_drawn)
     {
         /* Also repairs the old location if the screen layout changes. */
-        bmp_fill(COLOR_EMPTY, 0, vo70_drawn_y, VO70_W, VO70_BAR_H);
+        bmp_fill(COLOR_EMPTY, 0, vo70_drawn_y, VON_W, VON_BAR_H);
     }
 
     vo70_update_recording_clock();
@@ -178,14 +178,14 @@ static void vo70_draw_top(void)
      * draws its own background.  Only paint the full background on first
      * use, after a layout change, or when returning from the menu. */
     if (first || resumed)
-        bmp_fill(COLOR_BLACK, 0, y, VO70_W, VO70_BAR_H);
+        bmp_fill(COLOR_BLACK, 0, y, VON_W, VON_BAR_H);
     vo70_draw_vu(y);
     vo70_draw_status(y);
 
     uint32_t raw_font = FONT(FONT_MED_LARGE, COLOR_WHITE, COLOR_BLACK);
     int raw_w = bmp_string_width(raw_font, "RAW");
-    int raw_x = VO70_W - 12 - raw_w;
-    int raw_y = y + (VO70_BAR_H - fontspec_font(raw_font)->height) / 2;
+    int raw_x = VON_W - 12 - raw_w;
+    int raw_y = y + (VON_BAR_H - fontspec_font(raw_font)->height) / 2;
     bmp_printf(raw_font, raw_x, raw_y, "RAW");
 
     int info_x = raw_x - 12;
@@ -200,7 +200,7 @@ static void vo70_draw_top(void)
     int tw = bmp_string_width(tf, "100"SYM_DEGREE"C");
     info_x -= tw;
     bmp_printf(tf, info_x,
-               y + (VO70_BAR_H - fontspec_font(tf)->height) / 2,
+               y + (VON_BAR_H - fontspec_font(tf)->height) / 2,
                "%3d"SYM_DEGREE"C", temp);
     info_x -= 12;
     #endif
@@ -215,7 +215,7 @@ static void vo70_draw_top(void)
                            COLOR_BLACK);
         info_x -= bmp_string_width(sf, sbuf);
         bmp_printf(sf, info_x,
-                   y + (VO70_BAR_H - fontspec_font(sf)->height) / 2,
+                   y + (VON_BAR_H - fontspec_font(sf)->height) / 2,
                    "%s", sbuf);
     }
 
@@ -224,13 +224,13 @@ static void vo70_draw_top(void)
     vo70_last_draw_ms = now;
 }
 
-void videoos_hud_70d_audio_tick(void)
+void videoos_hud_native_audio_tick(void)
 {
     if (vo70_active())
         vo70_draw_top();
 }
 
-int videoos_hud_70d_redraw(int top, int bottom)
+int videoos_hud_native_redraw(int top, int bottom)
 {
     if (!top || bottom)
         return 0;
@@ -243,7 +243,7 @@ int videoos_hud_70d_redraw(int top, int bottom)
 
     if (vo70_drawn)
     {
-        bmp_fill(COLOR_EMPTY, 0, vo70_drawn_y, VO70_W, VO70_BAR_H);
+        bmp_fill(COLOR_EMPTY, 0, vo70_drawn_y, VON_W, VON_BAR_H);
         vo70_drawn = 0;
         vo70_status_state = -1;
     }
@@ -257,20 +257,20 @@ int videoos_hud_70d_redraw(int top, int bottom)
 
 #else
 
-int videoos_hud_70d_redraw(int top, int bottom)
+int videoos_hud_native_redraw(int top, int bottom)
 {
     (void)top;
     (void)bottom;
     return 0;
 }
 
-void videoos_hud_70d_write_speed_update(int speed_x100, int fits)
+void videoos_hud_native_write_speed_update(int speed_x100, int fits)
 {
     (void)speed_x100;
     (void)fits;
 }
 
-void videoos_hud_70d_audio_tick(void)
+void videoos_hud_native_audio_tick(void)
 {
 }
 
