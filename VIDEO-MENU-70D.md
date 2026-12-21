@@ -212,11 +212,16 @@ recording frame, with no loadable module. The feature setting is
 Screen → Tally toggle writes that real core config and saves it immediately;
 it works even without any extra `.mo` file on the card.
 
-While Movie LiveView is recording, the HUD paints the outer 4px edges red.
-The frame is steady, centre-free and cleared on stop/menu/Global Draw OFF.
-It is visual only: no Canon setting, overlay recording or MLV data is
-changed. Host frame `59b_canon_tally_on` checks the toggle writes and saves
-the real config. Camera validation of the actual red frame is still pending.
+While Movie LiveView is recording, the **whole top HUD header turns red**
+(rev3) as well as the outer 4px left/right/bottom edges. The REC dot and
+label become white on the red header. Other fields stay readable using
+white/yellow/black when the header is red; on the normal black header their
+green/amber/orange status colours are unchanged. The frame is steady,
+centre-free and cleared on stop/menu/Global Draw OFF. It is visual only: no
+Canon setting, overlay recording or MLV data is changed. Host frame
+`59b_canon_tally_on` checks the toggle writes and saves the real config.
+The frame and red-header recording state were confirmed on camera; the final
+white-REC-colour adjustment still needs a confirmation photo.
 
 **Half-shutter fix (mlv_lite.mo):** `raw_rec_should_preview()` previously made
 `Preview=Real-time` return to ML Framing preview whenever a long half-shutter

@@ -96,8 +96,9 @@ static void vo70_update_recording_clock(void)
     vo70_prev_recording = recording;
 }
 
-static void vo70_draw_vu(int bar_y)
+static void vo70_draw_vu(int bar_y, int tally_on)
 {
+    uint8_t bg = tally_on ? COLOR_RED : COLOR_BLACK;
     int quiet = 0;
     if (sound_recording_enabled())
     {
@@ -111,23 +112,26 @@ static void vo70_draw_vu(int bar_y)
     {
         if (vo70_vu_drawn)
         {
-            bmp_fill(COLOR_BLACK, 0, bar_y + VON_VU_Y, 248, 24);
+            bmp_fill(bg, 0, bar_y + VON_VU_Y, 248, 24);
             vo70_vu_drawn = 0;
         }
         return;
     }
 
     vo70_vu_drawn = 1;
-    audio_draw_hud_meters(VON_VU_X, bar_y + VON_VU_Y, VON_VU_W);
+    audio_draw_hud_meters(VON_VU_X, bar_y + VON_VU_Y, VON_VU_W, bg);
 }
 
-static void vo70_draw_status(int bar_y)
+static void vo70_draw_status(int bar_y, int tally_on)
 {
     char tc[16];
     vo70_timecode(tc, sizeof(tc));
 
-    uint32_t state_font = FONT(FONT_MED, RECORDING ? COLOR_RED : COLOR_GREEN1, COLOR_BLACK);
-    uint32_t tc_font = FONT(FONT_MED, COLOR_WHITE, COLOR_BLACK);
+    uint8_t bg = tally_on ? COLOR_RED : COLOR_BLACK;
+    uint32_t state_font = FONT(FONT_MED,
+                               RECORDING ? (tally_on ? COLOR_WHITE : COLOR_RED) : COLOR_GREEN1,
+                               bg);
+    uint32_t tc_font = FONT(FONT_MED, COLOR_WHITE, bg);
     const char *state = RECORDING ? "REC" : "STBY";
     int state_w = bmp_string_width(state_font, state);
     int tc_w = bmp_string_width(tc_font, tc);
@@ -142,11 +146,12 @@ static void vo70_draw_status(int bar_y)
      * fixed width and redraw in place. */
     int recording = RECORDING ? 1 : 0;
     if (vo70_status_state >= 0 && vo70_status_state != recording)
-        bmp_fill(COLOR_BLACK, vo70_status_x, bar_y, vo70_status_w, VON_BAR_H);
+        bmp_fill(bg, vo70_status_x, bar_y, vo70_status_w, VON_BAR_H);
 
     if (RECORDING)
     {
-        fill_circle(x + 3, bar_y + VON_BAR_H / 2, 3, COLOR_RED);
+        fill_circle(x + 3, bar_y + VON_BAR_H / 2, 3,
+                    tally_on ? COLOR_WHITE : COLOR_RED);
         x += dot_w;
     }
     bmp_printf(state_font, x, y, "%s", state);
@@ -200,16 +205,21 @@ static void vo70_draw_top(void)
     }
 
     vo70_update_recording_clock();
+    /* While Tally is active the entire HUD header is the recording surface.
+     * Use the same solid red as the frame and switch information to
+     * high-contrast white/yellow/black so every field remains readable. */
+    int tally_on = RECORDING && videoos_tally_enabled;
+    uint8_t bg = tally_on ? COLOR_RED : COLOR_BLACK;
+    int bg_changed = tally_on != vo70_tally_frame_on;
     /* Do not clear and redraw the whole strip every tick: that was visibly
-     * flickering on the camera.  Text uses opaque background glyphs, VU
-     * draws its own background.  Only paint the full background on first
-     * use, after a layout change, or when returning from the menu. */
-    if (first || resumed)
-        bmp_fill(COLOR_BLACK, 0, y, VON_W, VON_BAR_H);
-    vo70_draw_vu(y);
-    vo70_draw_status(y);
+     * flickering on the camera.  Repaint the background only on first use,
+     * layout/menu change, or recording/tally transition. */
+    if (first || resumed || bg_changed)
+        bmp_fill(bg, 0, y, VON_W, VON_BAR_H);
+    vo70_draw_vu(y, tally_on);
+    vo70_draw_status(y, tally_on);
 
-    uint32_t raw_font = FONT(FONT_MED_LARGE, COLOR_WHITE, COLOR_BLACK);
+    uint32_t raw_font = FONT(FONT_MED_LARGE, COLOR_WHITE, bg);
     int raw_w = bmp_string_width(raw_font, "RAW");
     int raw_x = VON_W - 12 - raw_w;
     int raw_y = y + (VON_BAR_H - fontspec_font(raw_font)->height) / 2;
@@ -220,10 +230,14 @@ static void vo70_draw_top(void)
     int temp = EFIC_CELSIUS;
     /* Always show the live EFIC temperature left of RAW.  It is useful for
      * monitoring heat even below the original 50 C warning threshold. */
-    uint32_t tf = FONT(FONT_MED,
-                       temp >= 60 ? COLOR_RED :
-                       temp >= 50 ? COLOR_ORANGE : COLOR_WHITE,
-                       COLOR_BLACK);
+    uint8_t temp_fg;
+    if (tally_on)
+        temp_fg = temp >= 60 ? COLOR_BLACK :
+                  temp >= 50 ? COLOR_YELLOW : COLOR_WHITE;
+    else
+        temp_fg = temp >= 60 ? COLOR_RED :
+                  temp >= 50 ? COLOR_ORANGE : COLOR_WHITE;
+    uint32_t tf = FONT(FONT_MED, temp_fg, bg);
     int tw = bmp_string_width(tf, "100"SYM_DEGREE"C");
     info_x -= tw;
     bmp_printf(tf, info_x,
@@ -237,9 +251,12 @@ static void vo70_draw_top(void)
         int speed = vo70_write_speed_x100;
         char sbuf[20];
         snprintf(sbuf, sizeof(sbuf), "%5d.%dMB/s", speed / 100, (speed / 10) % 10);
-        uint32_t sf = FONT(FONT_MED,
-                           vo70_write_speed_fits ? COLOR_GREEN1 : COLOR_ORANGE,
-                           COLOR_BLACK);
+        uint8_t speed_fg;
+        if (tally_on)
+            speed_fg = vo70_write_speed_fits ? COLOR_WHITE : COLOR_YELLOW;
+        else
+            speed_fg = vo70_write_speed_fits ? COLOR_GREEN1 : COLOR_ORANGE;
+        uint32_t sf = FONT(FONT_MED, speed_fg, bg);
         info_x -= bmp_string_width(sf, sbuf);
         bmp_printf(sf, info_x,
                    y + (VON_BAR_H - fontspec_font(sf)->height) / 2,
@@ -248,9 +265,9 @@ static void vo70_draw_top(void)
 
     /* Optional recording tally: the native HUD owns all four edges, so no
      * loadable module is needed.  Paint on transition, not every tick. */
-    if (RECORDING && videoos_tally_enabled)
+    if (tally_on)
     {
-        if (first || resumed || !vo70_tally_frame_on)
+        if (first || resumed || bg_changed)
             vo70_tally_paint_frame(y);
         vo70_tally_frame_on = 1;
         vo70_tally_y = y;

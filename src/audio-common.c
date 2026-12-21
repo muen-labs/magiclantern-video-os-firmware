@@ -241,7 +241,8 @@ draw_meter(
            struct       audio_level *   level,
            char *       label,
            unsigned int width,
-           int          white_only
+           int          white_only,
+           uint8_t      bg_color
            )
 {
     const uint32_t pitch = BMPPITCH;
@@ -266,7 +267,7 @@ draw_meter(
     
     const uint32_t bar_color_word = color_word( bar_color );
     const uint32_t peak_color_word = color_word( peak_color );
-    const uint32_t bg_color_word = color_word(COLOR_BLACK);
+    const uint32_t bg_color_word = color_word(bg_color);
     
     // Write the meter an entire scan line at a time
     int32_t y;
@@ -296,7 +297,7 @@ draw_meter(
     }
     
     // Write the current level
-    bmp_printf( FONT(FONT_SMALL, COLOR_WHITE, COLOR_BLACK), x_origin, y_origin, "%s %02d", label, MIN(db_peak, -1) );
+    bmp_printf( FONT(FONT_SMALL, COLOR_WHITE, bg_color), x_origin, y_origin, "%s %02d", label, MIN(db_peak, -1) );
 }
 
 static void
@@ -332,11 +333,13 @@ draw_ticks(
 
 /* Video OS header: the stock ML meter, its labels/dB readout, peak marker
  * and ticks, drawn with both bar and peak colours forced to white. */
-void audio_draw_hud_meters(int x, int y, unsigned width)
+void audio_draw_hud_meters(int x, int y, unsigned width, uint8_t bg_color)
 {
-    draw_meter(x, y, 10, &audio_levels[0], left_label, width, 1);
+    draw_meter(x, y, 10, &audio_levels[0], left_label, width, 1, bg_color);
+    /* The two tick rows belong to the same background as the bars. */
+    bmp_fill(bg_color, x + AUDIO_METER_OFFSET * 4, y + 10, width, 2);
     draw_ticks(x, y + 10, 2, width);
-    draw_meter(x, y + 12, 10, &audio_levels[1], right_label, width, 1);
+    draw_meter(x, y + 12, 10, &audio_levels[1], right_label, width, 1, bg_color);
 }
 
 static int audio_cmd_to_gain_x1000(int cmd);
@@ -387,10 +390,10 @@ static void draw_meters(void)
         return;
     }
     
-    draw_meter( x0, y0 + 0, 10, &audio_levels[0], left_label, width, 0);
+    draw_meter( x0, y0 + 0, 10, &audio_levels[0], left_label, width, 0, COLOR_BLACK);
     draw_ticks( x0, y0 + 10, 2, width);
 #if !(defined(CONFIG_500D) || defined(CONFIG_1100D))         // mono mic on 500d and 1100d
-    draw_meter( x0, y0 + 12, 10, &audio_levels[1], right_label, width, 0);
+    draw_meter( x0, y0 + 12, 10, &audio_levels[1], right_label, width, 0, COLOR_BLACK);
 #endif
 
         if (gui_menu_shown() && alc_enable)

@@ -647,7 +647,7 @@ struct audio_level *get_audio_levels(void);
 /* The stock ML stereo meter (labels, dB readout, peak bars and ticks),
  * drawn in white for the Video OS header.  x and width must be multiples
  * of four pixels; the header uses x=4, width=160. */
-void audio_draw_hud_meters(int x, int y, unsigned width);
+void audio_draw_hud_meters(int x, int y, unsigned width, uint8_t bg_color);
 
 //horiz shift of audio meters to allow for label and numerical dB readout
 #define AUDIO_METER_OFFSET 20

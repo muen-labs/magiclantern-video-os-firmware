@@ -199,7 +199,7 @@ No item focus border appears on open or after changing tab/page. Down moves
   - Cropmarks master, Marker choice, Show in photo mode and Show in PLAY mode;
   - REC/STBY notify (`OFF`, Red Crossout, REC/STBY);
   - Tally (`videoos.tally.enabled` in core config, default OFF; native HUD
-    red recording frame, no separate module).
+    red recording frame and red top header, white REC dot/label, no module).
 - **Five custom cropmark BMPs** in `data/cropmks_videoos/`:
   - `Academy.bmp` — 1.37:1, 527×384
   - `Cinemascope.bmp` — 2.39:1, 720×301
