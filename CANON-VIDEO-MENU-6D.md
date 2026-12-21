@@ -127,3 +127,70 @@ See `LIVEVIEW-HUD-70D.md` revision 9 for the exact change.
 The host test now covers both menus: Up focuses close, SET closes, and
 Back restores the list. It passes for the default 70D build and
 `HOST_6D=1`; see `previews/` in the r2 deliverable for the two focus frames.
+
+## Revision 3 — EOS 6D crop readout presets (1:1 and 1:3)
+
+**Research result.** The current mainline `crop_rec` source in this tree only
+exposes the basic 6D option (`OFF`, `3x3 720p`); it has no 6D 1:1 or 1:3
+readout presets. The working 6D presets come from Levas's 2020
+`crop_rec_4k_mlv_snd_Levas6D` experiments (Magic Lantern forum topic 25782).
+The 2020-06-14 source snapshot he shared (`1DXL5ExJHjRhXqicMNXEcZ2GAv4ejrcEq`)
+was imported into `modules/crop_rec/crop_rec.c` and compiled against this
+branch's current headers/core. Only a `-Wswitch` diagnostic pragma and a
+provenance header were added; its 6D preset register tables and 6D ENGIO timer
+hook are intact. All its module imports resolve against the final
+`6D_116.sym`.
+
+The Levas source is the 2020-06-14 snapshot, not Levas's 2020-07-16 build.
+The July build's specific fix (change the 1:1 `2496x1404@25fps` option to
+`2480x1396@25fps` after a HEAD4-timer bug) was not published separately as
+source in the thread, so it is not in this port. Our UI blocks the known-bad
+`2496x1404@25fps` option and the "Custom" entries (their resolution fields are
+only in the stock crop_rec submenu). Everything else in Levas's 1:1 / 1:3
+tables is selectable.
+
+### Where it is in the Video OS menu
+
+Recording / Media Setup → page 1 now has seven rows: the existing four
+(RAW video, Aspect ratio, Frame rate, Data format) and below them:
+
+| Row | Meaning |
+|---|---|
+| **Crop mode** | `crop.preset`: OFF (0), 1:3 anamorphic (1), 1:1 pixel readout (2), Full-res 2.5fps (3, 5464x3072 x5), 720p 50fps (4, 1824x818) |
+| **1:1 preset** | `crop.CropReadoutPresetChoice_1_1` (index 0–15) — 5x zoom preset, default `2560x1440@24fps` (index 8) |
+| **1:3 anamorphic** | `crop.CropReadoutPresetChoice_1_3` (index 0–4) — normal 1x preset, default `5496/3x1960@24fps` (index 2) |
+
+These three rows write the real crop_rec config variables through
+`set_config_var()` and `config_save()` (the same path as the SD rows), and
+read them back when the Canon menu builds. **Close the ML menu after a
+change** so crop_rec's polling CBR can apply it. For 1:1 presets also press
+the camera's zoom button to enter **x5 zoom**; 1:3 presets are for normal
+**1x** movie mode. Existing 3:2 Open Gate readout above is the normal
+non-crop raster; a crop preset overrides the raw readout while it is ON.
+
+**1:1 presets (5x zoom, no pixel binning/line skipping, ~3x sensor crop):**
+`3072x1152@25fps`, `2880x1200@25fps`, `2560x1072@25fps`, `5120x2160@8.33fps`,
+`5120x2880@6fps`, `5120x2880@5fps`, `2560x1440@24fps`, `1840x908@48fps`,
+`2240x1260@30fps`, `1664x640@60fps`, `2560x1072@30fps`, `2880x1200@24fps`,
+`4096x2304@10fps`, `3072x1728@16fps`. (`2496x1404@25fps` and `Custom` are
+shown but locked.) Thread caveats: 2880x1200@25 needs the AF box centred;
+high-resolution presets are at the edge of the 6D's readout and may have a
+corrupt first frame or need lower bit depth / a fast card for long takes.
+
+**1:3 presets (normal 1x zoom, horizontal 3-column binning):**
+`4896/3x2160@24fps`, `4896/3x2040@25fps`, `5496/3x1960@24fps`,
+`5496/3x1872@25fps`. Recorded width is the raw 3x-binned width (e.g.
+1832x1960), so stretch 3x in post (MLVApp does this automatically). Per the
+thread, the 4896 presets have broken Canon LiveView (use ML preview); 5496
+presets have squeezed/zoomed but working Canon LiveView. `Custom` is locked.
+
+`ML/SETTINGS/crop_rec.en` is now included (and has to be present for these
+rows to write; if crop_rec is not loaded the menu reports it). The r3 card
+update replaces only `ML/modules/crop_rec.mo`, `ML/modules/lvgl_ui.mo`, the
+matching `6D_116.sym` / `autoexec.bin` and adds `crop_rec.en`; previous
+settings/logs are preserved.
+
+The crop presets are new to this Video OS port and **not yet validated on
+the 6D by us**. The host test exercises the menu rows/config writes; it cannot
+test sensor readout. Remember after a change: turn Global Draw/ML preview on
+as required, leave the menu, switch zoom mode, and test a short clip first.
