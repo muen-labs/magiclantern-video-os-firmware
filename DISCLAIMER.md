@@ -19,4 +19,4 @@ the GPL-2.0 licensing in `COPYING`. Upstream project:
 [magiclantern.fm](https://www.magiclantern.fm/).
 
 For the 6D-specific port status see
-[CANON-VIDEO-MENU-6D.md](CANON-VIDEO-MENU-6D.md).
+[VIDEO-MENU-6D.md](VIDEO-MENU-6D.md).

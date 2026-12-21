@@ -1,4 +1,4 @@
-# Video OS for Canon EOS 70D and EOS 6D — independent project
+# Video OS for EOS 70D and EOS 6D — independent project
 
 > [!IMPORTANT]
 > **NOT ASSOCIATED WITH MAGIC LANTERN.** This is an independent,
@@ -6,12 +6,12 @@
 > is not affiliated with, endorsed by, sponsored by, or associated with the
 > Magic Lantern project, its maintainers, or its contributors. "Magic Lantern"
 > is used only to identify the open-source codebase this project builds on.
-> This project is also not affiliated with or endorsed by Canon Inc. Use at
-> your own risk. See [DISCLAIMER.md](DISCLAIMER.md).
+> This project is also not affiliated with or endorsed by the camera
+> manufacturer. Use at your own risk. See [DISCLAIMER.md](DISCLAIMER.md).
 
 This is an independent, work-in-progress fork of the GPL-licensed Magic
-Lantern codebase for the **Canon EOS 70D** (firmware 1.1.2) and **EOS 6D**
-(firmware 1.1.6). It adds a Canon-style, seven-tab LVGL settings menu and
+Lantern codebase for the **EOS 70D** (firmware 1.1.2) and **EOS 6D**
+(firmware 1.1.6). It adds a camera-style, seven-tab LVGL settings menu and
 connects the monitoring controls to real Magic Lantern settings.
 
 [![Buy me a coffee — link placeholder](https://img.shields.io/badge/Buy%20me%20a%20coffee-link%20placeholder-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](#support-this-project)
@@ -23,13 +23,13 @@ connects the monitoring controls to real Magic Lantern settings.
 > The experimental 1:1/1:3 crop presets were trialled and removed because
 > their previews were not usable; the shipped readout is the normal
 > **3:2 Open Gate / 3x3** baseline. Built and LVGL host-tested in both 70D
-> and 6D modes. See [CANON-VIDEO-MENU-6D.md](CANON-VIDEO-MENU-6D.md).
+> and 6D modes. See [VIDEO-MENU-6D.md](VIDEO-MENU-6D.md).
 
 ## Why this project exists
 
-**Inspired by the Canon EOS R5 C, this is a “hybrid” camera project.** Stills
-stay on **stock Canon firmware**, while video uses **Magic Lantern RAW Video
-(MLV)**. It does not replace Canon's still capture or firmware. The Video OS
+**Inspired by the EOS R5 C, this is a “hybrid” camera project.** Stills
+stay on **stock camera firmware**, while video uses **Magic Lantern RAW Video
+(MLV)**. It does not replace the camera's still capture or firmware. The Video OS
 menu and its focus hierarchy take the **R5 C video menu** as their reference.
 
 The **EOS 70D** was chosen as the first test camera because it was the only
@@ -72,7 +72,7 @@ Pause tag: `wip-70d-20261220`
 
 Prototype: [muen-dev/magiclantern-video-os-design](https://github.com/muen-dev/magiclantern-video-os-design)
 
-Detailed build notes: [CANON-VIDEO-MENU.md](CANON-VIDEO-MENU.md)
+Detailed build notes: [VIDEO-MENU-70D.md](VIDEO-MENU-70D.md)
 
 ## Screenshots
 
@@ -176,7 +176,7 @@ always-on camera HUD capture.
 
 ## What this branch adds
 
-- **Canon-style LVGL menu** with seven tabs: Exposure, Look, Recording /
+- **camera-style LVGL menu** with seven tabs: Exposure, Look, Recording /
   Media Setup, Audio, Screen, Media & Playback, and My Menu.
 - **Two-level tab focus**: the top icon row and the numbered page row never
   both look active. Changing a top-level tab leaves page numbers neutral with
@@ -233,7 +233,7 @@ opacity is approximated by a periodic red dither, not real alpha blending.
 - Exposure, Look, Audio, Media & Playback and Movie Tools rows outside the
   listed monitoring controls remain prototype/presentation state. Use the
   stock ML menus for those settings.
-- Data format makes real MLV Lite writes. Frame rate writes Canon
+- Data format makes real MLV Lite writes. Frame rate writes the camera's
   `PROP_VIDEO_MODE` for 24p/30p and is host-tested but awaits camera
   verification. Aspect ratio is locked read-only to Open Gate 3:2.
 
@@ -253,7 +253,7 @@ opacity is approximated by a periodic red dither, not real alpha blending.
   Media page's SD Frequency and Access Mode rows write the real module
   settings; restart the camera to apply them. The stock `sd_clock` menu shows
   the frequency applied at boot, restart-pending state, or safe mode.
-- **Localization:** English and 日本語 switch at runtime on the Canon-style
+- **Localization:** English and 日本語 switch at runtime on the camera-style
   menu. All 73 labels, 73 help lines and 7 tab titles currently have Japanese
   entries; numeric options and proper names stay as-is. The HUD status tokens
   are language-independent symbols/abbreviations.
@@ -315,12 +315,12 @@ cropmarks as experimental until this is fixed.
 
 | Path | Purpose |
 |---|---|
-| [modules/lvgl_ui/](modules/lvgl_ui/) | Canon-style LVGL menu, menu data, i18n, host tests |
+| [modules/lvgl_ui/](modules/lvgl_ui/) | camera-style LVGL menu, menu data, i18n, host tests |
 | [src/vectorscope.c](src/vectorscope.c) | Vectorscope renderer |
 | [src/cropmarks.c](src/cropmarks.c) | Stock bitmap cropmark engine plus fixes |
 | [data/cropmks_videoos/](data/cropmks_videoos/) | Five 720×480 palette-indexed BMP guides |
 | [tools/make_videoos_cropmarks.py](tools/make_videoos_cropmarks.py) | Reproducible cropmark generator |
-| [CANON-VIDEO-MENU.md](CANON-VIDEO-MENU.md) | Exact wiring, settings keys, addresses and test notes |
+| [VIDEO-MENU-70D.md](VIDEO-MENU-70D.md) | Exact wiring, settings keys, addresses and test notes |
 | [docs/images/](docs/images/) | Screenshots and previews used above |
 
 ## Testing
@@ -357,5 +357,5 @@ On a prepared 70D card the relevant pieces are `autoexec.bin`,
 [DISCLAIMER.md](DISCLAIMER.md).
 
 Magic Lantern is an independent, GPL-licensed open framework that runs
-alongside Canon firmware. This fork keeps the original ML authors' notices
+alongside stock camera firmware. This fork keeps the original ML authors' notices
 and GPL-2.0 licensing. Upstream project: [Magic Lantern](https://magiclantern.fm/).
