@@ -664,6 +664,31 @@ static void sync_overlay_values_from_camera(void)
     if (n == 0 || n == 1) overlay_set_value("accessMode", n ? "SDR104" : "SDR50");
 }
 
+/* EOS 6D crop_rec: Levas's 2020-06-14 crop_rec maps its three 6D
+ * settings straight onto config ints.  Keep our row text identical to the
+ * option labels above so option_applied() and config sync agree. */
+static const char *const crop_mode_text[] =
+    { "OFF", "1:3 anamorphic", "1:1 pixel readout", "Full-res 2.5fps", "720p 50fps" };
+static const char *const crop_1x1_text[] =
+    { "Custom", "3072x1152@25fps", "2880x1200@25fps", "2560x1072@25fps",
+      "2496x1404@25fps", "5120x2160@8.33fps", "5120x2880@6fps",
+      "5120x2880@5fps", "2560x1440@24fps", "1840x908@48fps",
+      "2240x1260@30fps", "1664x640@60fps", "2560x1072@30fps",
+      "2880x1200@24fps", "4096x2304@10fps", "3072x1728@16fps" };
+static const char *const crop_1x3_text[] =
+    { "4896/3x2160@24fps", "4896/3x2040@25fps", "5496/3x1960@24fps",
+      "5496/3x1872@25fps", "Custom" };
+
+static void sync_crop_values_from_camera(void)
+{
+    int n = get_config_var("crop.preset");
+    if (n >= 0 && n <= 4) overlay_set_value("cropMode", crop_mode_text[n]);
+    n = get_config_var("crop.CropReadoutPresetChoice_1_1");
+    if (n >= 0 && n <= 15) overlay_set_value("crop1x1", crop_1x1_text[n]);
+    n = get_config_var("crop.CropReadoutPresetChoice_1_3");
+    if (n >= 0 && n <= 4) overlay_set_value("crop1x3", crop_1x3_text[n]);
+}
+
 static int row_visible(int row_index)
 {
     const canon_row_t *row = &canon_rows[row_index];
@@ -815,6 +840,35 @@ static void apply_option(const canon_option_t *option)
         {
             values[row->value_id] = previous_value;
             apply_warning = "Could not change Canon movie frame rate. Stop recording and try again.";
+        }
+    }
+    else if (strcmp(row->id, "cropMode") == 0 ||
+             strcmp(row->id, "crop1x1") == 0 ||
+             strcmp(row->id, "crop1x3") == 0)
+    {
+        const char *key = strcmp(row->id, "cropMode") == 0
+                        ? "crop.preset"
+                        : strcmp(row->id, "crop1x1") == 0
+                        ? "crop.CropReadoutPresetChoice_1_1"
+                        : "crop.CropReadoutPresetChoice_1_3";
+        if (!set_config_var(key, option_index))
+        {
+            values[row->value_id] = previous_value;
+            apply_warning = "Could not save the crop setting. Is crop_rec.mo enabled?";
+        }
+        else
+        {
+            config_save();
+            close_options();
+            v.focus = (int)(row - canon_rows);
+            if (strcmp(row->id, "cropMode") == 0)
+                snprintf(v.note, sizeof(v.note), "%s", "Crop mode saved. Close the menu to apply it.");
+            else if (strcmp(row->id, "crop1x1") == 0)
+                snprintf(v.note, sizeof(v.note), "%s", "1:1 preset saved. Switch to x5 zoom, then close the menu.");
+            else
+                snprintf(v.note, sizeof(v.note), "%s", "1:3 preset saved. Use normal 1x zoom, then close the menu.");
+            v.note_warning = 0;
+            return;
         }
     }
     else if (strcmp(row->id, "sdFrequency") == 0 || strcmp(row->id, "accessMode") == 0)
@@ -1311,6 +1365,7 @@ void canon_menu_build(lv_obj_t *screen)
     refresh_resolution_text();
     apply_real_open_gate_defaults();
     sync_overlay_values_from_camera();
+    sync_crop_values_from_camera();
     int sid = find_value_id("shutterFineTune");
     if (sid >= 0)
     {
