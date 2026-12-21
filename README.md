@@ -1,16 +1,29 @@
-# Magic Lantern Video OS for Canon EOS 70D
+# Video OS for Canon EOS 70D and EOS 6D — independent project
 
-This is a work-in-progress Magic Lantern fork for the **Canon EOS 70D**
-(firmware 1.1.2). It adds a Canon-style, seven-tab LVGL settings menu and
+> [!IMPORTANT]
+> **NOT ASSOCIATED WITH MAGIC LANTERN.** This is an independent,
+> community-built project. It is not an official Magic Lantern release and it
+> is not affiliated with, endorsed by, sponsored by, or associated with the
+> Magic Lantern project, its maintainers, or its contributors. "Magic Lantern"
+> is used only to identify the open-source codebase this project builds on.
+> This project is also not affiliated with or endorsed by Canon Inc. Use at
+> your own risk. See [DISCLAIMER.md](DISCLAIMER.md).
+
+This is an independent, work-in-progress fork of the GPL-licensed Magic
+Lantern codebase for the **Canon EOS 70D** (firmware 1.1.2) and **EOS 6D**
+(firmware 1.1.6). It adds a Canon-style, seven-tab LVGL settings menu and
 connects the monitoring controls to real Magic Lantern settings.
 
 [![Buy me a coffee — link placeholder](https://img.shields.io/badge/Buy%20me%20a%20coffee-link%20placeholder-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](#support-this-project)
 
-> **EOS 6D port — 2026-12-21.** This tree also builds for **EOS 6D, firmware
-> 1.1.6**: the same seven-tab Video OS menu and native top HUD, with the
-> 6D's 1824 × 1216 3:2 readout and button (no-touch) navigation. Built and
-> LVGL host-tested in both 70D and 6D modes; **not yet tested on a physical
-> 6D**. See [CANON-VIDEO-MENU-6D.md](CANON-VIDEO-MENU-6D.md).
+> **EOS 6D port — 2026-12-21 (r6, 3:2-only baseline).** This tree also builds
+> for **EOS 6D, firmware 1.1.6**: the same seven-tab Video OS menu and native
+> top HUD, with the 6D's 1824 × 1216 3:2 readout and button (no-touch)
+> navigation. Physical 6D boot and LVGL menu rendering have been observed.
+> The experimental 1:1/1:3 crop presets were trialled and removed because
+> their previews were not usable; the shipped readout is the normal
+> **3:2 Open Gate / 3x3** baseline. Built and LVGL host-tested in both 70D
+> and 6D modes. See [CANON-VIDEO-MENU-6D.md](CANON-VIDEO-MENU-6D.md).
 
 ## Why this project exists
 
@@ -335,6 +348,9 @@ On a prepared 70D card the relevant pieces are `autoexec.bin`,
 **☕ [Buy me a coffee](https://www.buymeacoffee.com/YOUR_BMC_USERNAME)**
 
 ## Credit and licence
+
+**NOT ASSOCIATED WITH MAGIC LANTERN.** This is an independent fork; see
+[DISCLAIMER.md](DISCLAIMER.md).
 
 Magic Lantern is an independent, GPL-licensed open framework that runs
 alongside Canon firmware. This fork keeps the original ML authors' notices

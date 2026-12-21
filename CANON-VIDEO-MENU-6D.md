@@ -1,5 +1,10 @@
 # Canon-style Video OS — EOS 6D port (firmware 1.1.6)
 
+> **NOT ASSOCIATED WITH MAGIC LANTERN.** This is an independent project, not
+> an official Magic Lantern release and not affiliated with, endorsed by, or
+> sponsored by the Magic Lantern project or its contributors. See
+> [DISCLAIMER.md](DISCLAIMER.md).
+
 **Status:** first 6D build of the 70D Video OS branch. The first card install
 booted and ran the LVGL menu on a physical EOS 6D (`ML/LOGS/LVGL_UI.LOG` has
 five rendered sessions, `l8 unhandled 0, unused draws 0, overdrawn 0`).
