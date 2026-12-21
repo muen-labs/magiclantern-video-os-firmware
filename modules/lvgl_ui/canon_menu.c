@@ -663,7 +663,7 @@ static void sync_overlay_values_from_camera(void)
     if (n >= 0 && n <= 3) overlay_set_value("sdFrequency", sd_frequency_text[n]);
     n = get_config_var("sd.sd_access_mode");
     if (n == 0 || n == 1) overlay_set_value("accessMode", n ? "SDR104" : "SDR50");
-    n = get_config_var("tally.enabled");
+    n = get_config_var("videoos.tally.enabled");
     if (n == 0 || n == 1) overlay_set_value("tally", n ? "ON" : "OFF");
 }
 
@@ -1690,11 +1690,11 @@ int canon_menu_key(enum menu_renderer_key key)
                 else if (strcmp(row->id, "tally") == 0)
                 {
                     int on = !was_on;
-                    if (!set_config_var("tally.enabled", on ? 1 : 0))
+                    if (!set_config_var("videoos.tally.enabled", on ? 1 : 0))
                     {
                         values[row->value_id] = was_on ? "ON" : "OFF";
                         snprintf(v.note, sizeof(v.note), "%s",
-                                 "Could not save Tally. Is tally.mo enabled?");
+                                 "Could not save Tally.");
                         v.note_warning = 1;
                     }
                     else

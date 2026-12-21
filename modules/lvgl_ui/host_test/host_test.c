@@ -635,14 +635,14 @@ static int host_rec_notify = 1;
 static int host_shutter_finetune = 0;
 static int host_sd_overclock = 1;       /* persisted sd_clock setting: 160 MHz */
 static int host_sd_access_mode = 1;      /* SDR104 */
-static int host_tally_enabled = 0;       /* optional tally module: default OFF */
+static int host_tally_enabled = 0;       /* optional native-HUD tally: default OFF */
 static int host_config_saves = 0;
 
 int get_config_var(const char *name)
 {
     if (strcmp(name, "sd.sd_overclock") == 0) return host_sd_overclock;
     if (strcmp(name, "sd.sd_access_mode") == 0) return host_sd_access_mode;
-    if (strcmp(name, "tally.enabled") == 0) return host_tally_enabled;
+    if (strcmp(name, "videoos.tally.enabled") == 0) return host_tally_enabled;
     return 0;
 }
 
@@ -658,7 +658,7 @@ int set_config_var(const char *name, int value)
         host_sd_access_mode = value;
         return 1;
     }
-    if (strcmp(name, "tally.enabled") == 0 && value >= 0 && value <= 1)
+    if (strcmp(name, "videoos.tally.enabled") == 0 && value >= 0 && value <= 1)
     {
         host_tally_enabled = value;
         return 1;

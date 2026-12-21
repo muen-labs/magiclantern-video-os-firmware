@@ -33,6 +33,7 @@
 /* FULL is the default for this first proof so the meters can be inspected
  * immediately.  RED ONLY follows the accepted automatic-reveal behaviour. */
 CONFIG_INT("videoos.hud.vu", videoos_hud_vu_mode, 1);
+CONFIG_INT(VIDEOOS_TALLY_ENABLED_KEY, videoos_tally_enabled, 0);
 
 static int vo70_drawn;
 static int vo70_drawn_y;
@@ -45,7 +46,8 @@ static int vo70_status_w;
 static volatile int vo70_write_speed_x100 = -1;
 static volatile int vo70_write_speed_fits;
 static int vo70_vu_drawn;
-static int vo70_tally_top_on;
+static int vo70_tally_frame_on;
+static int vo70_tally_y;
 
 void videoos_hud_native_write_speed_update(int speed_x100, int fits)
 {
@@ -155,12 +157,42 @@ static void vo70_draw_status(int bar_y)
     vo70_status_w = total;
 }
 
+static void vo70_tally_paint_frame(int top)
+{
+    const int e = VIDEOOS_TALLY_EDGE;
+    const int w = VON_W;
+    const int h = VIDEOOS_TALLY_HEIGHT;
+    if (top + e >= h - e) return;
+    bmp_fill(COLOR_RED, 0, top, w, e);
+    bmp_fill(COLOR_RED, 0, top + e, e, h - top - e);
+    bmp_fill(COLOR_RED, w - e, top + e, e, h - top - e);
+    bmp_fill(COLOR_RED, 0, h - e, w, e);
+}
+
+static void vo70_tally_erase_frame(int top, int restore_hud_background)
+{
+    const int e = VIDEOOS_TALLY_EDGE;
+    const int w = VON_W;
+    const int h = VIDEOOS_TALLY_HEIGHT;
+    bmp_fill(restore_hud_background ? COLOR_BLACK : COLOR_EMPTY,
+             0, top, w, e);
+    if (top + e < h - e)
+    {
+        bmp_fill(COLOR_EMPTY, 0, top + e, e, h - top - e);
+        bmp_fill(COLOR_EMPTY, w - e, top + e, e, h - top - e);
+    }
+    bmp_fill(COLOR_EMPTY, 0, h - e, w, e);
+    vo70_tally_frame_on = 0;
+}
+
 static void vo70_draw_top(void)
 {
     int y = get_ml_topbar_pos();
     uint32_t now = get_ms_clock();
     int first = !vo70_drawn || y != vo70_drawn_y;
     int resumed = vo70_drawn && (uint32_t)(now - vo70_last_draw_ms) > 500;
+    if (first && vo70_tally_frame_on)
+        vo70_tally_erase_frame(vo70_tally_y, 0);
     if (first && vo70_drawn)
     {
         /* Also repairs the old location if the screen layout changes. */
@@ -214,20 +246,18 @@ static void vo70_draw_top(void)
                    "%s", sbuf);
     }
 
-    /* Optional recording tally: tally.mo owns the side and bottom edges;
-     * the HUD owns only the top edge inside its opaque strip.  Paint on
-     * transition, not every tick, to avoid flicker. */
-    int tally_top = RECORDING && get_config_var(VIDEOOS_TALLY_ENABLED_KEY) != 0;
-    if (tally_top)
+    /* Optional recording tally: the native HUD owns all four edges, so no
+     * loadable module is needed.  Paint on transition, not every tick. */
+    if (RECORDING && videoos_tally_enabled)
     {
-        if (first || resumed || !vo70_tally_top_on)
-            bmp_fill(COLOR_RED, 0, y, VON_W, VIDEOOS_TALLY_EDGE);
-        vo70_tally_top_on = 1;
+        if (first || resumed || !vo70_tally_frame_on)
+            vo70_tally_paint_frame(y);
+        vo70_tally_frame_on = 1;
+        vo70_tally_y = y;
     }
-    else if (vo70_tally_top_on)
+    else if (vo70_tally_frame_on)
     {
-        bmp_fill(COLOR_BLACK, 0, y, VON_W, VIDEOOS_TALLY_EDGE);
-        vo70_tally_top_on = 0;
+        vo70_tally_erase_frame(vo70_tally_y, 1);
     }
 
     vo70_drawn = 1;
@@ -239,6 +269,8 @@ void videoos_hud_native_audio_tick(void)
 {
     if (vo70_active())
         vo70_draw_top();
+    else if (vo70_tally_frame_on)
+        vo70_tally_erase_frame(vo70_tally_y, 0);
 }
 
 int videoos_hud_native_redraw(int top, int bottom)
@@ -257,8 +289,9 @@ int videoos_hud_native_redraw(int top, int bottom)
         bmp_fill(COLOR_EMPTY, 0, vo70_drawn_y, VON_W, VON_BAR_H);
         vo70_drawn = 0;
         vo70_status_state = -1;
-        vo70_tally_top_on = 0;
     }
+    if (vo70_tally_frame_on)
+        vo70_tally_erase_frame(vo70_tally_y, 0);
     if (!RECORDING)
     {
         vo70_prev_recording = 0;
