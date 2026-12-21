@@ -221,6 +221,7 @@ static const struct { const char *en; const char *ja; } ja_table[] = {
     { "Playback", "再生" },
     { "Portrait", "ポートレート" },
     { "Pre-record", "事前録画" },
+    { "Preferences", "設定" },
     { "Preset A", "プリセットA" },
     { "Preset B", "プリセットB" },
     { "Preview", "プレビュー" },

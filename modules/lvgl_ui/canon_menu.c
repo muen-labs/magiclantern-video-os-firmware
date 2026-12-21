@@ -153,7 +153,7 @@ static const char *const tab_icon[CANON_TAB_SLOTS] =
     "\xEF\x80\x88",  /* film */
     "\xEF\x80\xA8",  /* volume-up */
     "\xEF\x89\xAC",  /* tv: Screen */
-    "\xEF\x9F\x82",  /* sd-card */
+    "\xEF\x82\xAD",  /* FontAwesome wrench: Preferences */
     "\xEF\x80\x85",  /* star */
 };
 

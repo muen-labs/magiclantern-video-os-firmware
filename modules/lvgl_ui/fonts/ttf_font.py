@@ -46,7 +46,7 @@ SYMBOLS = [
     0xF008,  # FontAwesome film: Recording tab
     0xF028,  # FontAwesome volume-up: Audio tab
     0xF26C,  # FontAwesome tv: Monitoring tab
-    0xF7C2,  # FontAwesome sd-card: Media tab
+    0xF0AD,  # FontAwesome wrench: Preferences tab
     0xF005,  # FontAwesome star: My Menu tab
 ]
 SYMBOLS = sorted(set(SYMBOLS))

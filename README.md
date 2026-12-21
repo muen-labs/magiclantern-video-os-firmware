@@ -177,7 +177,7 @@ always-on camera HUD capture.
 ## What this branch adds
 
 - **camera-style LVGL menu** with seven tabs: Exposure, Look, Recording /
-  Media Setup, Audio, Screen, Media & Playback, and My Menu.
+  Media Setup, Audio, Screen, Preferences (wrench), and My Menu.
 - **Two-level tab focus**: the top icon row and the numbered page row never
   both look active. Changing a top-level tab leaves page numbers neutral with
   a grey underline under the current page (blue icon pill); changing a page
@@ -201,8 +201,9 @@ No item focus border appears on open or after changing tab/page. Down moves
   - Tally (`videoos.tally.enabled` in core config, default OFF; native HUD
     red recording frame with the top line below the black header, no module).
   - Video OS accent theme: **Orange** (default), Dark Red, Dark Blue or Dark
-    Green in Screen → Theme. Stored as `videoos.theme` in `lvgl_ui.cfg`.
-    Only the Video OS renderer follows it; the simplified ML menus stay blue.
+    Green in Preferences → page 2 → Theme. Stored as `videoos.theme` in
+    `lvgl_ui.cfg`. Only the Video OS renderer follows it; the simplified ML
+    menus stay blue. Language sits beside Theme on the same page.
 - **Five custom cropmark BMPs** in `data/cropmks_videoos/`:
   - `Academy.bmp` — 1.37:1, 527×384
   - `Cinemascope.bmp` — 2.39:1, 720×301

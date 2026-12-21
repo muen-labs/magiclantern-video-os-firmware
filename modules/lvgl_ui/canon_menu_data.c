@@ -301,13 +301,13 @@ const canon_row_t canon_rows[CANON_ROW_COUNT] = {
     { "recNotify", "REC/STBY notify", "Recording-state notification: Red Crossout warns in standby; REC/STBY is a small text indicator.", 40, 157, 3, 0xffff, 1 },
     { "shutterFineTune", "Shutter fine-tuning", "Use Left/Right to trim shutter timing in ±1 steps (range -500...+500). 0 is OFF. Adjust until the shutter reads 180°.", 18, 0, 0, 0xffff, 4 },
     { "sdFrequency", "SD Frequency", "SD overclock. Restart the camera to apply.", 68, 211, 4, 0xffff, 1 },
-    { "language", "Language", "Menu language. English and Japanese are loaded.", 74, 217, 2, 0xffff, 1 },
     { "cropMarks", "Cropmarks", "Show a stock bitmap from ML/CROPMKS. Never recorded.", 76, 0, 0, 0xffff, 0 },
     { "cropBitmap", "Marker", "Choose one of our five Video OS cropmark guides: Academy, Cinemascope, Square, Vertical or Widescreen.", 77, 219, 5, 76, 1 },
     { "cropPhoto", "Show in photo mode", "Show cropmarks outside movie mode. ON displays them in still photo mode.", 78, 0, 0, 76, 0 },
     { "cropPlay", "Show in PLAY mode", "Also show cropmarks while playing back images.", 79, 0, 0, 76, 0 },
     { "tally", "Tally", "Show a red frame around LiveView while recording.", 81, 0, 0, 0xffff, 0 },
     { "theme", "Theme", "Video OS accent colour. The simplified ML menus stay blue.", 82, 224, 4, 0xffff, 1 },
+    { "language", "Language", "Menu language. English and Japanese are loaded.", 74, 217, 2, 0xffff, 1 },
 };
 
 const canon_page_t canon_pages[CANON_PAGE_COUNT] = {
@@ -320,11 +320,12 @@ const canon_page_t canon_pages[CANON_PAGE_COUNT] = {
     { "", 26, 6 },
     { "", 32, 6 },
     { "", 38, 3 },
-    { "", 69, 6 },
+    { "", 68, 5 },
     { "", 41, 11 },
     { "", 52, 7 },
     { "", 59, 3 },
-    { "", 62, 11 },
+    { "", 73, 2 },
+    { "", 62, 10 },
 };
 
 const canon_tab_t canon_tabs[CANON_TAB_COUNT] = {
@@ -333,8 +334,8 @@ const canon_tab_t canon_tabs[CANON_TAB_COUNT] = {
     { "Recording / Media Setup", 4, 4 },
     { "Audio", 8, 1 },
     { "Screen", 9, 3 },
-    { "Media & Playback", 12, 1 },
-    { "My Menu", 13, 1 },
+    { "Preferences", 12, 2 },
+    { "My Menu", 14, 1 },
 };
 
 const char *const canon_value_initial[CANON_VALUE_COUNT] = {

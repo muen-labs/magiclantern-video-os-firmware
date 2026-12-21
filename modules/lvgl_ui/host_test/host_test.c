@@ -1567,7 +1567,7 @@ int main(int argc, char **argv)
     frame(dir, "34_canon_wb_auto", 0, 0);
     renderer->close();
 
-    // Japanese localization: My Menu -> Language -> 日本語.
+    // Japanese localization: Preferences page2 -> Language -> 日本語.
     if (strcmp(canon_i18n("Resolution"), "Resolution") != 0)
     {
         printf("FAIL: English should be the default/fallback\n");
@@ -1575,8 +1575,8 @@ int main(int argc, char **argv)
     }
     renderer->open();
     set_view(m_movie, NULL, 0);
-    press_key_n(MENU_RENDERER_KEY_RIGHT, 4);        // Audio, Screen, Media, My Menu
-    canon_focus_row_from_top(0, 6);                 // Language row
+    press_key_n(MENU_RENDERER_KEY_RIGHT, 3);        // Recording -> Screen -> Preferences
+    canon_focus_row_from_top(1, 1);                 // page2: Language is below Theme
     frame(dir, "35_canon_language_focus", 0, 0);
     renderer->key(MENU_RENDERER_KEY_SET);          // open language list (English current)
     for (int i = 0; i < 24; i++) renderer->key(MENU_RENDERER_KEY_DOWN); // 日本語 is last
@@ -1889,8 +1889,18 @@ int main(int argc, char **argv)
                host_tally_enabled, host_config_saves - saves_before_tally);
         failures++;
     }
-    // Theme: Video OS-only accumulator. Default Orange, live repaint + save.
-    renderer->key(MENU_RENDERER_KEY_DOWN);         // Theme
+    renderer->close();
+
+    // Preferences (wrench, formerly Media): page1 is still the SD card page;
+    // page2 holds Theme then Language. Theme must live-repaint/save Video OS
+    // only. Default Orange, then exercise Dark Red/Blue/Green and restore.
+    renderer->open();
+    set_view(m_movie, NULL, 0);
+    press_key_n(MENU_RENDERER_KEY_RIGHT, 3);        // Recording -> Screen -> Preferences
+    renderer->key(MENU_RENDERER_KEY_DOWN);         // icon row -> page row
+    frame(dir, "59c0_canon_preferences_page1", 0, 0);
+    renderer->key(MENU_RENDERER_KEY_RIGHT);        // page2: Theme, Language
+    renderer->key(MENU_RENDERER_KEY_DOWN);         // first row: Theme
     if (videoos_menu_theme != 0)
     {
         printf("FAIL: Video OS theme default %d, expected Orange(0)\n", videoos_menu_theme);
@@ -1925,6 +1935,8 @@ int main(int argc, char **argv)
         failures++;
     }
     frame(dir, "59f_canon_theme_orange_restored", 0, 0);
+    renderer->key(MENU_RENDERER_KEY_DOWN);         // Language is second row on page2
+    frame(dir, "59g_canon_preferences_language", 0, 0);
     renderer->close();
 
     // REC/STBY notify: the stale Red Crossout setting must be visible and

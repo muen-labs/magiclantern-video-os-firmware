@@ -43,8 +43,8 @@ until that display-layer issue is isolated.
 
 This branch draws the VIDEO MENU React design with LVGL so it can be tried on
 the 70D. The camera build has **7 tabs**, including the restored Screen tab:
-Exposure, Look, Recording / Media Setup, Audio, Screen, Media & Playback and
-My Menu.
+Exposure, Look, Recording / Media Setup, Audio, Screen, Preferences (wrench)
+and My Menu.
 
 RAW capture, shutter fine-tuning and the Screen tab's **Overlays** and
 **Scopes** pages now write real ML settings. The remaining rows (exposure,
@@ -226,8 +226,11 @@ a confirmation photo.
 Rev5: the native HUD reasserts all four red edges on every HUD update while
 recording, so camera/overlay redraws cannot leave the border intermittent.
 
-**Video OS Theme switcher (Screen, first page, below Tally).** The accent-only
-palette is selectable in place: **Orange** (default), **Dark Red**,
+**Video OS Theme switcher (Preferences page 2; Language is below Theme).**
+The former SD-card tab now has a wrench icon and two pages: page 1 is still
+Playback / SD Frequency / Access Mode; page 2 holds **Theme** then
+**Language**. Theme is an accent-only palette selectable in place:
+**Orange** (default), **Dark Red**,
 **Dark Blue**, and **Dark Green**. Choosing a value updates the selected tab
 pill, focused-row outline/value, active page number/title underline and
 accented dialog borders immediately, with no restart. The setting is
@@ -247,8 +250,10 @@ simplified ML renderer keeps its fixed blue `THEME_ACCENT` and all its
 existing colours. ON green, warning orange, REC/danger red, cropmark guide
 colours and the HUD/tally are unchanged. Orange shares the palette's pure
 orange with warnings, so the preview/page notes that reserve; choose Dark
-Blue for the old baseline. Host frames `59c`–`59f` cover Dark Red, Dark Blue,
-Dark Green and restoring Orange; all pass.
+Blue for the old baseline.
+
+The host frames `59c0`, `59c`–`59f` and `59g` cover Preferences page 1,
+Dark Red, Dark Blue, Dark Green, restored Orange and the Language row.
 
 **Half-shutter fix (mlv_lite.mo):** `raw_rec_should_preview()` previously made
 `Preview=Real-time` return to ML Framing preview whenever a long half-shutter
@@ -499,7 +504,7 @@ the 70D LCD still need an on-camera look.
 
 ## Japanese localization framework
 
-My Menu → Language offers the languages that currently have both a
+Preferences page 2 → Language offers the languages that currently have both a
 translation table and glyphs: **English** and **日本語**. Selecting 日本語
 immediately re-renders the whole Canon screen in Japanese at runtime. An
 unsupported language (if added to the picker later) falls back to English.
@@ -516,7 +521,7 @@ unsupported language (if added to the picker later) falls back to English.
   **Thin (wght 100)** instance, which made Japanese look much lighter than
   the medium-weight Latin text. It was replaced with the static M PLUS
   Rounded 1c Medium face; the glyph repertoire stays the same. Check the
-  refreshed `japanese-mymenu.png` / `japanese-record.png` renders in host tests.
+  refreshed `japanese-preferences.png` / `japanese-record.png` renders in host tests.
 - Japanese strings are a **provisional machine translation** with common
   camera terms hand-corrected; native review is still worthwhile.
 - The other 23 stock 70D language names aren't shown in the picker yet:
@@ -536,10 +541,10 @@ English so it fits beside its gray dimensions. Japanese is still a provisional
 machine translation; all other 23 stock 70D languages remain future work.
 The HUD itself is not localized — `STBY`, `REC`, `RAW`, `MB/s` and `°C` are
 abbreviations/symbols shared by both languages.
-Host test frames35–38 cover My Menu → Language → 日本語 and the English fallback;
+Host test frames35–38 cover Preferences → Language → 日本語 and the English fallback;
 the test also asserts the new `Hidden` and shutter-help translations.
 
-![Japanese My Menu with translated tabs, labels and help](docs/images/japanese-mymenu.png)
+![Japanese Preferences page with Theme and Language](docs/images/japanese-preferences.png)
 
 ![Japanese RAW VIDEO page](docs/images/japanese-record.png)
 
