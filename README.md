@@ -4,6 +4,7 @@ This is a work-in-progress Magic Lantern fork for the **Canon EOS 70D**
 (firmware 1.1.2). It adds a Canon-style, seven-tab LVGL settings menu and
 connects the monitoring controls to real Magic Lantern settings.
 
+[![Buy me a coffee — link placeholder](https://img.shields.io/badge/Buy%20me%20a%20coffee-link%20placeholder-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](#support-this-project)
 
 > **EOS 6D port — 2026-12-21.** This tree also builds for **EOS 6D, firmware
 > 1.1.6**: the same seven-tab Video OS menu and native top HUD, with the
@@ -323,6 +324,15 @@ On a prepared 70D card the relevant pieces are `autoexec.bin`,
 `ML/modules/lvgl_ui.mo`, `ML/modules/70D_112.sym` and the five
 `ML/cropmks/*.bmp` files. The card used for the pause test has
 `crop.enable=1`, `crop.movieonly=1`, `crop.index=0` (Academy).
+
+## Support this project
+
+> **Placeholder — link coming soon.** The project owner's Buy Me a Coffee URL
+> has not been added yet. Replace `YOUR_BMC_USERNAME` with the real handle
+> and remove this note before sharing the link. The badge at the top links
+> to this section until then.
+
+**☕ [Buy me a coffee](https://www.buymeacoffee.com/YOUR_BMC_USERNAME)**
 
 ## Credit and licence
 
