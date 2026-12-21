@@ -227,7 +227,8 @@ opacity is approximated by a periodic red dither, not real alpha blending.
 - REC/STBY notify setting.
 - Tally toggle writes and saves the native HUD config. The rev2 red frame was
   camera-confirmed; its top line now sits below the black header and needs a
-  confirmation photo. The rev3 all-red header was reverted after instability.
+  confirmation photo. Rev5 reasserts the frame at the HUD cadence. The rev3
+  all-red header was reverted after instability.
 - Shutter fine-tuning timer trim, with resulting-shutter readout.
 - Premiere-style vectorscope code and its prototype design.
 - Host LVGL menu tests (`modules/lvgl_ui/host_test`), including cropmark

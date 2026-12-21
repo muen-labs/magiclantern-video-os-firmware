@@ -223,6 +223,9 @@ only: no Canon setting, overlay recording or MLV data is changed. Host frame
 The rev2 frame was camera-confirmed; the below-header line placement needs
 a confirmation photo.
 
+Rev5: the native HUD reasserts all four red edges on every HUD update while
+recording, so camera/overlay redraws cannot leave the border intermittent.
+
 **Half-shutter fix (mlv_lite.mo):** `raw_rec_should_preview()` previously made
 `Preview=Real-time` return to ML Framing preview whenever a long half-shutter
 press was detected. That is the slow redraw seen while acquiring focus. In the

@@ -252,8 +252,9 @@ static void vo70_draw_top(void)
      * loadable module is needed.  Paint on transition, not every tick. */
     if (RECORDING && videoos_tally_enabled)
     {
-        if (first || resumed || !vo70_tally_frame_on)
-            vo70_tally_paint_frame(y);
+        /* Reassert every HUD tick: camera/other overlay redraws can erase
+         * parts of a one-shot border, which made it appear intermittently. */
+        vo70_tally_paint_frame(y);
         vo70_tally_frame_on = 1;
         vo70_tally_y = y;
     }
