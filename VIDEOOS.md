@@ -28,6 +28,12 @@ Validated both in the host renderer and in qemu-eos v4.2.1 with the EOS M model.
 The blue active tab, blue editable value, and orange "only works in LiveView"
 message render correctly at 720 × 480.
 
+**Canon-style Video OS menu now uses the same blue selection accent.**
+The published/GitHub build maps its active tab, page number/underline, focused
+row outline, accordion border and close tile to `C_ACCENT 0x0042d4` (and the
+active page text to `C_ACCENT_LIGHT 0x20bbd9`). Warning hints keep the separate
+`C_WARN 0xe76d00` orange, matching `THEME_WARN` in the simplified renderer.
+
 ## Top-bar close button
 
 The LVGL menu now has a **40 × 40 px close button at the top right** at every

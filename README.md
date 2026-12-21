@@ -76,6 +76,10 @@ Detailed build notes: [CANON-VIDEO-MENU.md](CANON-VIDEO-MENU.md)
 
 ## Screenshots
 
+These GitHub screenshots show the **blue selection accent** used by the
+published build. Warning/advice text (and HUD temperature/peak colours) remain
+orange.
+
 ### Cropmark guides — rendered preview
 
 ![Five Video OS cropmark guides](docs/images/cropmarks-preview.png)
@@ -91,10 +95,10 @@ Widescreen all use a plain 2px red frame plus a 90% safe frame rendered as a
 
 Only one tab row looks active. Changing a top-level tab leaves the page
 numbers neutral, keeps a quiet grey underline under the current page, and
-makes the active icon an orange pill. Changing a page (shown in the Marker
-picker below) makes that number and underline orange and turns the parent
+makes the active icon a blue pill. Changing a page (shown in the Marker
+picker below) makes that number and underline blue and turns the parent
 icon into a grey pill. Navigation has three levels: Down moves from the icon
-row to the numbered page row, and another Down reveals the orange item
+row to the numbered page row, and another Down reveals the blue item
 outline on the first setting. Up from the first setting returns to the page
 row, and another Up returns to the icon row. Left/Right changes top tabs on
 the icon row and pages on the numbered row.
@@ -176,11 +180,11 @@ always-on camera HUD capture.
   Media Setup, Audio, Screen, Media & Playback, and My Menu.
 - **Two-level tab focus**: the top icon row and the numbered page row never
   both look active. Changing a top-level tab leaves page numbers neutral with
-  a grey underline under the current page (orange icon pill); changing a page
-  makes the number orange with underline and turns the parent icon grey.
+  a grey underline under the current page (blue icon pill); changing a page
+  makes the number blue with underline and turns the parent icon grey.
 No item focus border appears on open or after changing tab/page. Down moves
   from the icon row to the numbered page row, then again to the first setting;
-  that second Down reveals the orange outline around the current row. Up from
+  that second Down reveals the blue outline around the current row. Up from
   the first setting returns to the page row, and another Up returns to the
   icon row. Left/Right switches top tabs on the icon row and pages on the
   numbered row.

@@ -130,7 +130,7 @@ See `LIVEVIEW-HUD-70D.md` revision 9 for the exact change.
 ### Close buttons
 
 - **Video OS (Canon-style menu):** from the top icon row press **Up** to
-  focus the orange X tile, or press **Right** from the last tab (My Menu).
+  focus the blue X tile, or press **Right** from the last tab (My Menu).
   **SET** calls `gui_stop_menu()`. **Down** or **Left** returns to the icon
   row; **Back/Q** cancels. While focused, the hint line reads
   `Close the Magic Lantern menu.` The X is now a 44×40 tile at the same

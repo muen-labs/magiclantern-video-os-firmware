@@ -296,7 +296,7 @@ Playback, SD Frequency and Access Mode.
 - **Menu button** opens ML and lands on Recording / Format.
 - **Up / Down, three-level R5 C navigation**: the menu opens with the **top
   icon row** active. Down moves to the **numbered page row**, and Down again
-  enters the first setting row with the orange item outline. Up from the first
+  enters the first setting row with the blue item outline. Up from the first
   setting returns to the page row, and Up again returns to the icon row.
   Inside an open choice, Up / Down moves the single D-pad cursor (option
   background + outside green bar move together).
@@ -309,15 +309,15 @@ Playback, SD Frequency and Access Mode.
   fine-tuning uses Left/Right to adjust its value).
 - **Active tab row**: the two navigation rows never both look selected.
   When an arrow changes the top-level tab, the icon row is active: that icon
-  is an orange pill and all page numbers are neutral; the current page keeps
+  is a blue pill and all page numbers are neutral; the current page keeps
   a quiet grey underline as position cue, not as a selected state.
   When an arrow changes only the page within the current tab, the numbered
-  row is active: the current page number and underline are orange and the
-  parent icon keeps a muted grey pill instead of orange. Opening the menu
+  row is active: the current page number and underline are blue and the
+  parent icon keeps a muted grey pill instead of blue. Opening the menu
   starts with the top-level row active.
   On open, and after changing tab/page, **no item has a focus border yet**.
   The first Down activates the page row; the next Down reveals the R5 C-style
-  orange outline on the current item. Subsequent Up/Down moves it. Pressing
+  blue outline on the current item. Subsequent Up/Down moves it. Pressing
   Set on a row also activates its outline. ON states remain green.
 - **Q / Back** closes an open choice; with no choice open it hands the screen
   back to the simplified LVGL ML menu (Expo tab). That menu is now fully

@@ -1395,7 +1395,7 @@ int main(int argc, char **argv)
     set_view(m_movie, NULL, 0);
     frame(dir, "20_canon_raw_simple", 1, 0);
     // D-pad route to the Video OS close button: Up from the top icon row
-    // focuses the orange X tile; SET closes the ML menu.
+    // focuses the blue X tile; SET closes the ML menu.
     {
         int stops = gui_stop_menu_calls;
         if (!renderer->key(MENU_RENDERER_KEY_UP) ||

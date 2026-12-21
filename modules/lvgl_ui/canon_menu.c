@@ -60,8 +60,9 @@ LV_FONT_DECLARE(ml_font_sans_28)
 #define C_FAINT       0x666666
 #define C_BORDER      0x333638
 #define C_LINE        0x292b2d
-#define C_ORANGE      0xe76d00
-#define C_ORANGE_LIGHT 0xff9d4f
+#define C_ACCENT      0x0042d4  /* COLOR_LIGHT_BLUE: GitHub build selection accent */
+#define C_ACCENT_LIGHT 0x20bbd9 /* COLOR_CYAN: active page text/underline on dark */
+#define C_WARN        0xe76d00  /* COLOR_ORANGE: warning/advice text only */
 #define C_GREEN       0x01ad01
 #define C_PANEL       0x121416
 #define C_OPTION      0x131517
@@ -940,7 +941,7 @@ static void fill_row(int slot, int row_index, int y, int focused)
     lv_obj_set_pos(box, ROW_X, y);
     set_bg(box, focused ? C_ROW_ACTIVE : C_ROW);
     lv_obj_set_style_border_width(box, focused ? 2 : 0, LV_PART_MAIN);
-    lv_obj_set_style_border_color(box, canon_colour(C_ORANGE), LV_PART_MAIN);
+    lv_obj_set_style_border_color(box, canon_colour(C_ACCENT), LV_PART_MAIN);
     set_hidden(v.row_line[slot], focused ? 1 : 0);
 
     /* 28px is the camera-test scale.  Only the three long ML card-benchmark
@@ -1062,13 +1063,13 @@ static void update_standard_page(void)
     {
         int active = i == v.tab;
         int top_row = v.tab_row == 0 && !v.close_focus;
-        set_bg(v.tab_box[i], active ? (top_row ? C_ORANGE : C_SWITCH_OFF) : C_TOPBAR);
-        set_text_colour(v.tab_text[i], active ? (top_row ? 0x111111 : C_TEXT) : 0xa6a6a6);
+        set_bg(v.tab_box[i], active ? (top_row ? C_ACCENT : C_SWITCH_OFF) : C_TOPBAR);
+        set_text_colour(v.tab_text[i], active ? (top_row ? 0xf0f0f0 : C_TEXT) : 0xa6a6a6);
     }
 
-    /* Page numbers + title.  Orange belongs only to the active tab row:
+    /* Page numbers + title.  Blue belongs only to the active tab row:
      * top icon active -> current page keeps a quiet grey underline;
-     * numbered row active -> current page text/underline is orange. */
+     * numbered row active -> current page text/underline is blue. */
     for (int i = 0; i < CANON_PAGE_SLOTS; i++)
     {
         int exists = i < tab->page_count;
@@ -1076,11 +1077,11 @@ static void update_standard_page(void)
         set_hidden(v.page_text[i], !exists);
         set_hidden(v.page_line[i], !current);
         if (current)
-            set_bg(v.page_line[i], v.tab_row == 1 ? C_ORANGE : C_DIM);
+            set_bg(v.page_line[i], v.tab_row == 1 ? C_ACCENT : C_DIM);
         if (exists)
         {
             set_text_colour(v.page_text[i],
-                            v.tab_row == 1 ? (i == v.page ? C_ORANGE_LIGHT : C_DIM)
+                            v.tab_row == 1 ? (i == v.page ? C_ACCENT_LIGHT : C_DIM)
                                            : C_DIM);
         }
     }
@@ -1114,8 +1115,8 @@ static void update_standard_page(void)
 
 static void update_close_focus(void)
 {
-    set_bg(v.close_box, v.close_focus ? C_ORANGE : C_TOPBAR);
-    set_text_colour(v.close_glyph, v.close_focus ? 0x111111 : 0xd0d0d0);
+    set_bg(v.close_box, v.close_focus ? C_ACCENT : C_TOPBAR);
+    set_text_colour(v.close_glyph, v.close_focus ? 0xf0f0f0 : 0xd0d0d0);
 }
 
 static void update_open_choice(void)
@@ -1135,7 +1136,7 @@ static void update_open_choice(void)
     int shown = count < CANON_OPTION_SLOTS ? count : CANON_OPTION_SLOTS;
     lv_obj_set_size(v.panel, ACCORDION_W, 4 + shown * OPTION_H);
     lv_obj_set_style_border_width(v.panel, 2, LV_PART_MAIN);
-    lv_obj_set_style_border_color(v.panel, canon_colour(C_ORANGE), LV_PART_MAIN);
+    lv_obj_set_style_border_color(v.panel, canon_colour(C_ACCENT), LV_PART_MAIN);
     set_hidden(v.panel, 0);
 
     for (int i = 0; i < CANON_OPTION_SLOTS; i++)
@@ -1211,7 +1212,7 @@ static void update_text_and_help(void)
         help = canon_rows[v.focus].help;
     else help = tab->title;
     set_text(v.hint, canon_i18n(help));
-    set_text_colour(v.hint, v.note_warning ? C_ORANGE : 0xa3a3a3);
+    set_text_colour(v.hint, v.note_warning ? C_WARN : 0xa3a3a3);
 
     int rid = find_value_id("resolution");
     int fid = find_value_id("fps");
@@ -1344,7 +1345,7 @@ void canon_menu_build(lv_obj_t *screen)
     v.title = make_label(v.root, &ml_font_sans_28, 0xb6b6b6, "", 300, 58, 400);
     lv_obj_set_style_text_align(v.title, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
 
-    /* The X is a real D-pad target: focus turns the tile orange, SET closes. */
+    /* The X is a real D-pad target: focus turns the tile blue, SET closes. */
     v.close_box = make_box(v.root, C_TOPBAR, 668, 6, 44, 40);
     v.close_glyph = make_label(v.close_box, &ml_font_sans_28, 0xd0d0d0, "\xC3\x97", 8, 5, 28);
     lv_obj_set_style_text_align(v.close_glyph, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
@@ -1380,7 +1381,7 @@ void canon_menu_build(lv_obj_t *screen)
 
     v.panel = make_box(v.root, C_PANEL, ACCORDION_X, ROW_Y + ROW_H, ACCORDION_W, 4 + OPTION_H);
     lv_obj_set_style_border_width(v.panel, 2, LV_PART_MAIN);
-    lv_obj_set_style_border_color(v.panel, canon_colour(C_ORANGE), LV_PART_MAIN);
+    lv_obj_set_style_border_color(v.panel, canon_colour(C_ACCENT), LV_PART_MAIN);
     for (int i = 0; i < CANON_OPTION_SLOTS; i++)
     {
         lv_obj_t *option = v.option_box[i] = make_box(v.root, C_OPTION, OPTION_X, OPTION_Y + i * OPTION_H, OPTION_W, OPTION_H);
@@ -1594,7 +1595,7 @@ int canon_menu_key(enum menu_renderer_key key)
                 return 1;
             }
             /* The first setting's Up leaves the list and activates the page
-             * row, just like R5 C's orange selection frame returning to tabs. */
+             * row, just like the selection frame returning to tabs. */
             if (key == MENU_RENDERER_KEY_UP && v.focus == nth_visible_row(page, 0))
             {
                 v.content_active = 0;
