@@ -237,7 +237,7 @@ const canon_row_t canon_rows[CANON_ROW_COUNT] = {
     { "iso", "ISO", "Manual ISO or Auto ISO in movie mode.", 1, 7, 9, 0xffff, 1 },
     { "shutter", "Shutter", "Shutter angle; 180° is the normal movie starting point.", 2, 16, 5, 0xffff, 1 },
     { "shutterFineTune", "Shutter fine-tuning", "Left/Right trims shutter timing. Value is the resulting shutter speed. At 24p, nudge 1/50 toward 1/48.", 18, 0, 0, 0xffff, 4 },
-    { "aperture", "Aperture", "Live lens aperture, read-only here. Change it with Canon INFO controls.", 3, 0, 0, 0xffff, 3 },
+    { "aperture", "Aperture", "Lens aperture. Choices come from the attached lens's reported range and are applied through Canon's aperture control.", 3, 0, 0, 0xffff, 1 },
     { "expoLock", "Expo. Lock", "Lock the exposure relationship in manual mode.", 4, 0, 0, 0xffff, 0 },
     { "expoPresets", "Expo. Presets", "Toggle between two exposure presets: ISO, shutter, aperture, Kelvin.", 5, 28, 3, 0xffff, 1 },
     { "minMovieAutoIso", "Min Movie AutoISO", "Lowest ISO Auto ISO may choose while recording.", 6, 31, 6, 0xffff, 1 },

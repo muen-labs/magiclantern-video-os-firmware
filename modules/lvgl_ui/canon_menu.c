@@ -165,6 +165,14 @@ static char resbuf[48];
 static char shutterbuf[24];
 static int shutter_fine_offset;
 
+/* Built from the attached lens's reported raw aperture range.  These back a
+ * temporary choice list; the underlying table is still ML's Canon table. */
+#define APERTURE_MENU_MAX 96
+static canon_option_t aperture_options[APERTURE_MENU_MAX];
+static char aperture_option_labels[APERTURE_MENU_MAX][16];
+static uint8_t aperture_option_raw[APERTURE_MENU_MAX];
+static int aperture_option_count;
+
 struct canon_ui
 {
     int built;
@@ -352,29 +360,50 @@ static void sync_fps_value_from_camera(void)
     else if (video_mode_fps == 30) values[fid] = "30p";
 }
 
-/* Aperture is read-only in Video OS: Canon's INFO exposure controls own the
- * lens command, so mirror the live value reported by ML's lens task.  Do not
- * invent a generic f-number list here: each lens has its own range/steps. */
+static void format_lens_aperture(int raw, char *out, int size)
+{
+    if (!raw)
+    {
+        snprintf(out, size, "—");
+        return;
+    }
+    const char *formatted = lens_format_aperture(raw);
+    snprintf(out, size, "%s", formatted ? formatted : "—");
+}
+
+/* Mirror the live lens task.  Never cache a synthetic f-number here. */
 static void sync_aperture_value_from_camera(void)
 {
     int aid = find_value_id("aperture");
     if (aid < 0) return;
     static char aperture_display[16];
-    unsigned aperture = lens_info.aperture;
-    if (!aperture)
-    {
-        snprintf(aperture_display, sizeof(aperture_display), "—");
-    }
-    else if (aperture % 10)
-    {
-        snprintf(aperture_display, sizeof(aperture_display), "f/%u.%u",
-                 aperture / 10, aperture % 10);
-    }
-    else
-    {
-        snprintf(aperture_display, sizeof(aperture_display), "f/%u", aperture / 10);
-    }
+    format_lens_aperture(lens_info.raw_aperture, aperture_display, sizeof(aperture_display));
     values[aid] = aperture_display;
+}
+
+/* Rebuild choices from the lens's reported min/max raw stops.  Canon's raw
+ * values step in eighths of a stop; ordinary selectable values are the
+ * half/third-stop codes accepted by lens_set_rawaperture(), plus both lens
+ * endpoints.  No hardcoded f-number range is involved. */
+static void build_aperture_options(void)
+{
+    aperture_option_count = 0;
+    int lo = lens_info.raw_aperture_min;
+    int hi = lens_info.raw_aperture_max;
+    if (!lens_info.lens_exists || lo <= 0 || hi < lo) return;
+
+    for (int raw = lo; raw <= hi && aperture_option_count < APERTURE_MENU_MAX; raw++)
+    {
+        int r = raw & 7;
+        if (raw != lo && raw != hi && r != 0 && r != 3 && r != 4 && r != 5)
+            continue;
+        int n = aperture_option_count++;
+        format_lens_aperture(raw, aperture_option_labels[n], sizeof(aperture_option_labels[n]));
+        aperture_options[n].label = aperture_option_labels[n];
+        aperture_options[n].detail = "";
+        aperture_options[n].locked = 0;
+        aperture_option_raw[n] = (uint8_t)raw;
+    }
 }
 
 /* Full-width 3x3 readout ceiling.  6D: 1216 lines (1824 x 1216 at 3:2);
@@ -814,7 +843,7 @@ static int option_applied(const canon_row_t *row, const canon_option_t *option)
 static void set_option_cursor(int cursor)
 {
     const canon_row_t *row = &canon_rows[v.open];
-    int count = row->option_count;
+    int count = strcmp(row->id, "aperture") == 0 ? aperture_option_count : row->option_count;
     if (count <= 0) return;
     if (cursor < 0) cursor = 0;
     if (cursor >= count) cursor = count - 1;
@@ -833,9 +862,20 @@ static void open_selected_row(void)
 {
     const canon_row_t *row = &canon_rows[v.focus];
     if (row->kind != CANON_KIND_CHOICE) return;
+    if (strcmp(row->id, "aperture") == 0)
+        build_aperture_options();
+    const canon_option_t *choices = strcmp(row->id, "aperture") == 0
+        ? aperture_options : &canon_options[row->option_start];
+    int count = strcmp(row->id, "aperture") == 0 ? aperture_option_count : row->option_count;
+    if (count <= 0)
+    {
+        snprintf(v.note, sizeof(v.note), "%s", "No aperture values reported by this lens.");
+        v.note_warning = 1;
+        return;
+    }
     int applied = 0;
-    for (int i = 0; i < row->option_count; i++)
-        if (option_applied(row, &canon_options[row->option_start + i]))
+    for (int i = 0; i < count; i++)
+        if (option_applied(row, &choices[i]))
         {
             applied = i;
             break;
@@ -867,10 +907,32 @@ static void apply_option(const canon_option_t *option)
     }
     const char *previous_value = values[row->value_id];
     values[row->value_id] = option->label;
-    int option_index = (int)(option - &canon_options[0]) - row->option_start;
+    int is_aperture = strcmp(row->id, "aperture") == 0;
+    int option_index = is_aperture
+        ? (int)(option - &aperture_options[0])
+        : (int)(option - &canon_options[0]) - row->option_start;
     const char *apply_warning = NULL;
     char overlay_warning[128];
-    if (strcmp(row->id, "aspect") == 0)
+    if (is_aperture)
+    {
+        if (option_index < 0 || option_index >= aperture_option_count ||
+            !lens_set_rawaperture(aperture_option_raw[option_index]))
+        {
+            values[row->value_id] = previous_value;
+            sync_aperture_value_from_camera();
+            apply_warning = "Lens rejected that aperture. Still using its actual value.";
+        }
+        else
+        {
+            sync_aperture_value_from_camera();
+            close_options();
+            v.focus = (int)(row - canon_rows);
+            snprintf(v.note, sizeof(v.note), "Aperture set to %s.", values[row->value_id]);
+            v.note_warning = 0;
+            return;
+        }
+    }
+    else if (strcmp(row->id, "aspect") == 0)
     {
         if (real_raw_set("Aspect ratio", option_index) != 1)
             apply_warning = "Could not apply Aspect ratio to the camera.";
@@ -1226,7 +1288,8 @@ static void update_open_choice(void)
     const canon_row_t *row = &canon_rows[v.open];
     const canon_tab_t *tab = &canon_tabs[v.tab];
     const canon_page_t *page = &canon_pages[tab->page_start + v.page];
-    const canon_option_t *options = &canon_options[row->option_start];
+    const canon_option_t *options = strcmp(row->id, "aperture") == 0
+        ? aperture_options : &canon_options[row->option_start];
 
     set_text(v.title, canon_i18n(tab->title));
 
@@ -1234,7 +1297,7 @@ static void update_open_choice(void)
     for (int i = 1; i < CANON_ROW_SLOTS; i++)
         set_hidden(v.row_box[i], 1);
 
-    int count = row->option_count;
+    int count = strcmp(row->id, "aperture") == 0 ? aperture_option_count : row->option_count;
     int shown = count < CANON_OPTION_SLOTS ? count : CANON_OPTION_SLOTS;
     lv_obj_set_size(v.panel, ACCORDION_W, 4 + shown * OPTION_H);
     lv_obj_set_style_border_width(v.panel, 2, LV_PART_MAIN);
@@ -1667,7 +1730,10 @@ int canon_menu_key(enum menu_renderer_key key)
         }
         else if (key == MENU_RENDERER_KEY_SET)
         {
-            apply_option(&canon_options[row->option_start + v.option_cursor]);
+            const canon_option_t *choice = strcmp(row->id, "aperture") == 0
+                ? &aperture_options[v.option_cursor]
+                : &canon_options[row->option_start + v.option_cursor];
+            apply_option(choice);
         }
         else if (key == MENU_RENDERER_KEY_BACK)
         {
@@ -1779,13 +1845,6 @@ int canon_menu_key(enum menu_renderer_key key)
         {
             v.content_active = 1;
             const canon_row_t *row = &canon_rows[v.focus];
-            if (strcmp(row->id, "aperture") == 0)
-            {
-                snprintf(v.note, sizeof(v.note), "%s",
-                         "Aperture is read-only here. Change it with Canon INFO controls.");
-                v.note_warning = 0;
-                return 1;
-            }
             if (row->kind == CANON_KIND_TOGGLE)
             {
                 int was_on = strcmp(values[row->value_id], "ON") == 0;
