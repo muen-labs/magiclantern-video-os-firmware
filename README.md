@@ -213,6 +213,13 @@ No item focus border appears on open or after changing tab/page. Down moves
     help and static warnings at display time. ML's original English strings
     remain the behavior keys. Dynamic numeric warning templates and custom
     pages are not covered yet. See `docs/ML-MENU-JAPANESE.md`.
+- **MLV Player refresh (70D port, experimental).** The upstream `mlv_play2`
+  playback work is imported: new control bar, clip browser and thumbnail
+  grid, pause/seek, delete confirmation, and a faster CPU RAW renderer for
+  packed 10/12/14/16-bit clips. On the 70D the player runs the CPU path and
+  key controls; the EOS M 2.0.2 image-engine, resizer, double-buffer LCD and
+  SoundDev audio paths are runtime-disabled. Host renderer tests pass; see
+  [MLV-PLAY-70D.md](MLV-PLAY-70D.md) for the port details and test steps.
 - **Five custom cropmark BMPs** in `data/cropmks_videoos/`:
   - `Academy.bmp` — 1.37:1, 527×384
   - `Cinemascope.bmp` — 2.39:1, 720×301
