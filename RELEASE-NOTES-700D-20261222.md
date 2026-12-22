@@ -15,3 +15,9 @@ Artifacts:
 - `lvgl_ui.mo` SHA-256 cb873bbd00970531a573766279c4f2eccc2098b86f93c6831671f08d23415c27
 
 Source commit 0a464ade1 on `feature/700d-videoos-full`.
+
+## SD overclock follow-up — verified working configuration
+
+After the native-HUD update, SD overclock was re-verified with the **stock official-dev `sd_clock.mo`**, SHA-256 `4f03619687079cede2ba28f0a85cebad195a3edefae95ce34866ab82b92b9e24`, and `sd.sd_overclock = 1` (**160 MHz**). User-confirmed overclock works again in this configuration.
+
+A 240 MHz trial on this card dropped to about 17 MB/s and changed the saved setting; 160 MHz with the stock module is the known-good 700D setup. Keep `sd_clock.mo` from official dev rather than the Video OS tree build when diagnosing SD speed.
