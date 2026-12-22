@@ -13,6 +13,7 @@
 #include <dryos.h>
 #include <menu.h>
 #include <property.h>
+#include <lens.h>
 #ifdef MODULE
 #include <module.h>
 #include <config.h>
@@ -349,6 +350,31 @@ static void sync_fps_value_from_camera(void)
     if (video_mode_fps == 24) values[fid] = "24p";
     else if (video_mode_fps == 25) values[fid] = "25p";
     else if (video_mode_fps == 30) values[fid] = "30p";
+}
+
+/* Aperture is read-only in Video OS: Canon's INFO exposure controls own the
+ * lens command, so mirror the live value reported by ML's lens task.  Do not
+ * invent a generic f-number list here: each lens has its own range/steps. */
+static void sync_aperture_value_from_camera(void)
+{
+    int aid = find_value_id("aperture");
+    if (aid < 0) return;
+    static char aperture_display[16];
+    unsigned aperture = lens_info.aperture;
+    if (!aperture)
+    {
+        snprintf(aperture_display, sizeof(aperture_display), "—");
+    }
+    else if (aperture % 10)
+    {
+        snprintf(aperture_display, sizeof(aperture_display), "f/%u.%u",
+                 aperture / 10, aperture % 10);
+    }
+    else
+    {
+        snprintf(aperture_display, sizeof(aperture_display), "f/%u", aperture / 10);
+    }
+    values[aid] = aperture_display;
 }
 
 /* Full-width 3x3 readout ceiling.  6D: 1216 lines (1824 x 1216 at 3:2);
@@ -1132,6 +1158,7 @@ static void update_standard_page(void)
 {
     const canon_tab_t *tab = &canon_tabs[v.tab];
     const canon_page_t *page = &canon_pages[tab->page_start + v.page];
+    sync_aperture_value_from_camera();
 
     /* tabs */
     for (int i = 0; i < CANON_TAB_SLOTS; i++)
@@ -1752,6 +1779,13 @@ int canon_menu_key(enum menu_renderer_key key)
         {
             v.content_active = 1;
             const canon_row_t *row = &canon_rows[v.focus];
+            if (strcmp(row->id, "aperture") == 0)
+            {
+                snprintf(v.note, sizeof(v.note), "%s",
+                         "Aperture is read-only here. Change it with Canon INFO controls.");
+                v.note_warning = 0;
+                return 1;
+            }
             if (row->kind == CANON_KIND_TOGGLE)
             {
                 int was_on = strcmp(values[row->value_id], "ON") == 0;
