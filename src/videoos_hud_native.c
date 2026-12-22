@@ -61,6 +61,11 @@ static int vo70_active(void)
     return lv && is_movie_mode() && !gui_menu_shown() && get_global_draw();
 }
 
+int videoos_hud_native_is_active(void)
+{
+    return vo70_active();
+}
+
 static void vo70_centered_text(uint32_t font, int y, int width, const char *text)
 {
     int w = bmp_string_width(font, text);
@@ -325,6 +330,8 @@ int videoos_hud_native_redraw(int top, int bottom)
 }
 
 #else
+
+int videoos_hud_native_is_active(void) { return 0; }
 
 int videoos_hud_native_redraw(int top, int bottom)
 {

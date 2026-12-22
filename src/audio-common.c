@@ -351,6 +351,13 @@ static int audio_meters_are_drawn_common()
 #ifdef FEATURE_AUDIO_METERS
     if (!sound_recording_enabled())
         return 0;
+
+    /* The native Video OS header draws its own white L/R meters.  Letting
+     * lvinfo and the 50 ms meter task redraw the stock coloured bars here
+     * makes both layers compete: seen on 6D as blue bars/text bleeding
+     * through the white HUD. */
+    if (videoos_hud_native_is_active())
+        return 0;
         
     if (gui_menu_shown())
     {
