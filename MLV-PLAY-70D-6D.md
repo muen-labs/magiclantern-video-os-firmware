@@ -130,3 +130,53 @@ and its imports resolve against the card's 70D symbol file. The card
 `play.engine=0`, `play.hw_resize=0` (full-color, all-frames CPU path).
 **This is not yet camera-verified**; compare playback speed with the
 previous non-optimized module (96,744 bytes).
+
+## raw_twk hardware-path trial (2026-12-22)
+
+The existing ML `raw_twk` module was built for the 70D and enabled alongside
+the optimized `mlv_play` to see whether its EDMAC path could take over the
+colour conversion. The user's on-camera result was **"same or slightly
+worse"**. `raw_twk` is not an image-engine develop/resizer port: on this path
+it only does hardware unpack (skipped when Canon's decoder already produces
+16-bit output) and then uses its older CPU `bpp16_to_yuv` loop. It was
+disabled again (`raw_twk.en` removed); the inactive module was kept on the
+card for reference. No new crash log was produced.
+
+## Second 70D CPU renderer pass (2026-12-22)
+
+The next pass stays on the CPU and adds two opt-in options (both default 0,
+so the stock behaviour on other cameras is unchanged):
+
+- `play.fast_color = 1` — **16-bit colour at 2×2 lower resolution**. One
+  RGGB cell is rendered per two UYVY words (both words duplicated), and every
+  other display line is computed and copied to the next row. The OSD quality
+  label shows `color+`. Only used for 16-bit colour with valid columns; other
+  formats fall back to the full renderer.
+- `play.async = 1` — use the MLP6 asynchronous LJ92 decoder task on the 70D
+  without enabling the EOS M image engine. It needs a second decompression
+  buffer; if the allocation fails, playback silently stays on the synchronous
+  reader path.
+
+The normal 16-bit colour path was also tightened: aligned 32-bit loads fetch
+(R,G) and (G,B) pairs, and the 10-bit LUT holds one interleaved entry per
+bucket with both gamma curves and pre-multiplied Y contributions. U/V use the
+difference form `(B-Y)*577>>10`, `(R-Y)*730>>10`; against the original
+integer renderer the host test measures at most 3 LSB error (1 LSB on the
+test image). Gray and packed 10/12/14-bit paths still use the original
+`mlp_render_line` function, now with the 10-bit shared LUT.
+
+Host verification: `python3 build_tools/test_mlp_render.py` passes, including
+the new 16-bit fast-path comparison and the duplicate-word check. ARMv5TE
+module build succeeds (two pre-existing strncpy warnings only). A qemu-arm
+microbenchmark (20..100 frames, 1832×1222 source, 720-wide LCD, relative
+only) measured generic 117 ms / fast16 79 ms / fast16 half-2×2 39 ms /
+gray 67 ms per 100 frames. Camera feedback is still needed; the card trial
+uses the diagnostic build (see deliverable notes) so `ML/LOGS/MLP.LOG`
+records the returned fps and an `MLP52 opts: fast_color 1, async 1` line.
+
+Test module installed on the 70D card (diagnostic, 150,324 bytes, SHA-256
+`39ffcf7202fb653dcc0bdb18286687c2786ccf3cf0e573270439c2fdc50df798`); clean
+non-diagnostic build is 133,608 bytes, SHA-256
+`fa3375849907d8c21ae32032f832c7aabcc800b61629620937eb0acf266053c7`.
+The card `mlv_play.cfg` has `play.engine=0`, `play.hw_resize=0`,
+`play.fast_color=1`, `play.async=1`.
