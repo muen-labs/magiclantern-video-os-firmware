@@ -87,6 +87,15 @@ static volatile uint32_t mlv_play_stopfile = 0;
 
 static CONFIG_INT("play.quality", mlv_play_quality, 0); /* range: 0-1, RAW_PREVIEW_* in raw.h  */
 static CONFIG_INT("play.exact_fps", mlv_play_exact_fps, 0);
+/* 70D CPU-render experiment: 16-bit colour at half horizontal and vertical
+ * resolution (the renderer duplicates one colour cell into 2x2 output words).
+ * Off by default; 0 keeps the full-resolution colour renderer. */
+static CONFIG_INT("play.fast_color", mlv_play_fast_color, 0);
+/* 70D CPU-render experiment: run LJ92 decoding in its own task (the MLP6
+ * decoder task that upstream enabled only together with the EOS M engine),
+ * so card reads overlap Canon's decoder.  Needs a second decompression
+ * buffer; if it cannot be allocated playback stays on the old path. */
+static CONFIG_INT("play.async", mlv_play_async_decode, 0);
 
 /* MLP: let Canon's lossless decoder write unpacked 16-bit pixels (hardware unpack) */
 static CONFIG_INT("play.hw16", mlv_play_hw16, 1);
@@ -538,7 +547,9 @@ static void mlv_play_osd_quality(char *msg, uint32_t msg_len, uint32_t selected)
             snprintf(msg, msg_len, "%s%s", mlpe.ok < 0 ? "engine(off)" : "engine",
                      !mlv_play_hw_resize ? " cpu" : mlpr.ok < 0 ? " rsz off" : " hw");
         else
-            snprintf(msg, msg_len, "%s%s", mlv_play_quality?"fast":"color", mlv_play_hw16?"":"14");
+            snprintf(msg, msg_len, "%s%s%s", mlv_play_quality?"fast":"color",
+                     (mlv_play_fast_color && !mlv_play_quality) ? "+" : "",
+                     mlv_play_hw16?"":"14");
     }
 }
 
@@ -1466,6 +1477,7 @@ static struct
     int width, height, pitch;
     int y1, y2;
     int sx, sy, tx, ty;
+    int all_valid, half_ok;
     void *vram;
 } mlp_geo;
 
@@ -1534,6 +1546,20 @@ static int mlp_render(frame_buf_t *buffer)
         mlp_cols_build(mlp_cols, raw_x, words, buffer->xRes, bpp);
         free(raw_x);
 
+        mlp_geo.all_valid = 1;
+        mlp_geo.half_ok = (words % 2) == 0;
+        for (int k = 0; k < words; k++)
+        {
+            if (!mlp_cols[k].valid)
+            {
+                mlp_geo.all_valid = 0;
+                if ((k % 2) == 0)
+                {
+                    mlp_geo.half_ok = 0;
+                }
+            }
+        }
+
         for (int y = 0; y < height; y++)
         {
             int yr = LV2RAW_Y(y) & ~1;
@@ -1566,8 +1592,33 @@ static int mlp_render(frame_buf_t *buffer)
     const uint8_t *src = CACHEABLE(buffer->frameBufferAligned);
     uint32_t row_bytes = mlp_row_bytes(buffer->xRes, bpp);
     int gray = (mlv_play_quality == RAW_PREVIEW_GRAY_ULTRA_FAST);
+    int fast16_base = bpp == 16 && !gray && !(buffer->xRes & 1) && !((uint32_t) src & 3);
+    int fast16 = fast16_base && mlp_geo.all_valid;
+    int fast_color = fast16_base && mlv_play_fast_color && mlp_geo.half_ok;
 
-    for (int y = y1; y < y2; y++)
+    if (fast_color)
+    {
+        /* 70D render experiment: one colour cell for a 2x2 block of output
+         * words.  Compute every other line, duplicate its UYVY words twice
+         * horizontally, then copy the line to the next display row. */
+        for (int y = y1; y < y2; y += 2)
+        {
+            int yr = mlp_rows[y];
+            if (yr < 0)
+            {
+                continue;
+            }
+            const uint16_t *row0 = (const uint16_t *)(src + yr * row_bytes);
+            const uint16_t *row1 = (const uint16_t *)(src + (yr + 1) * row_bytes);
+            uint32_t *dst = (uint32_t *)(vram->vram + y * pitch);
+            mlp_render_line16_fast_dup(dst, row0, row1, mlp_cols, words / 2, &mlp_lut);
+            if (y + 1 < y2 && mlp_rows[y + 1] >= 0)
+            {
+                memcpy(vram->vram + (y + 1) * pitch, dst, words * 4);
+            }
+        }
+    }
+    else for (int y = y1; y < y2; y++)
     {
         int yr = mlp_rows[y];
         if (yr < 0)
@@ -1576,7 +1627,14 @@ static int mlp_render(frame_buf_t *buffer)
         }
         const uint16_t *row0 = (const uint16_t *)(src + yr * row_bytes);
         const uint16_t *row1 = (const uint16_t *)(src + (yr + 1) * row_bytes);
-        mlp_render_line((uint32_t *)(vram->vram + y * pitch), row0, row1, mlp_cols, words, bpp, &mlp_lut, gray);
+        if (fast16)
+        {
+            mlp_render_line16_fast((uint32_t *)(vram->vram + y * pitch), row0, row1, mlp_cols, words, &mlp_lut);
+        }
+        else
+        {
+            mlp_render_line((uint32_t *)(vram->vram + y * pitch), row0, row1, mlp_cols, words, bpp, &mlp_lut, gray);
+        }
     }
 
     /* write the YUV lines out for the display DMA */
@@ -2592,8 +2650,11 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
                 /* reading into this one */
                 read_buffer = mlv_play_decomp_buf;
 
-                /* MLP6: second buffer and decoder task (otherwise decode here, as before) */
-                if (!mlp_async && !mlp_decomp_buf2 && mlv_play_engine)
+                /* MLP6: second buffer and decoder task (otherwise decode here, as before).
+                 * 70D CPU experiment: play.async can enable the same decoder task
+                 * without the (EOS M only) image engine.  If the second buffer
+                 * does not fit, the old synchronous path is kept. */
+                if (!mlp_async && !mlp_decomp_buf2 && (mlv_play_engine || mlv_play_async_decode))
                 {
                     int mem_size = (buffer->frameSize + 0x1000) & ~0xFFF;
                     mlp_decomp_buf2 = fio_malloc(mem_size + 0x1000);
@@ -3659,4 +3720,6 @@ MODULE_CONFIGS_START()
     MODULE_CONFIG(mlv_play_hw_resize)
     MODULE_CONFIG(mlv_play_dbuf)
     MODULE_CONFIG(mlv_play_fullscreen)
+    MODULE_CONFIG(mlv_play_fast_color)
+    MODULE_CONFIG(mlv_play_async_decode)
 MODULE_CONFIGS_END()

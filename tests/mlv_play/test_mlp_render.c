@@ -70,8 +70,8 @@ static uint32_t ref_word(const uint32_t *img, int xres, int yr, int xr, int bpp_
     uint32_t g1 = img[yr * xres + xr + 1];
     uint32_t g2 = img[(yr + 1) * xres + xr];
     uint32_t b  = img[(yr + 1) * xres + xr + 1];
-    if (gray) return mlp_gray(lut->g[g1 >> lut->shift]);
-    return mlp_uyvy(lut->rb[r >> lut->shift], lut->g[((g1 + g2) / 2) >> lut->shift], lut->rb[b >> lut->shift]);
+    if (gray) return mlp_gray(lut->e[g1 >> lut->shift].g);
+    return mlp_uyvy(lut->e[r >> lut->shift].rb, lut->e[((g1 + g2) / 2) >> lut->shift].g, lut->e[b >> lut->shift].rb);
 }
 
 static void test_format(int bpp, int xres, int yres)
@@ -116,8 +116,8 @@ static void test_format(int bpp, int xres, int yres)
     if (bpp == 16) { black = 2048 << 2; white = 15000 << 2; }
     CHECK(mlp_lut_update(lut, bpp, black, white, log2f) == 1, "lut build");
     CHECK(mlp_lut_update(lut, bpp, black, white, log2f) == 0, "lut cached");
-    CHECK(lut->g[(white >> lut->shift)] >= 250, "white is bright (%d)", lut->g[(white >> lut->shift)]);
-    CHECK(lut->g[(black >> lut->shift)] == 0, "black is black");
+    CHECK(lut->e[white >> lut->shift].g >= 250, "white is bright (%d)", lut->e[white >> lut->shift].g);
+    CHECK(lut->e[black >> lut->shift].g == 0, "black is black");
 
     int words = 360;
     int raw_x[360];
@@ -160,9 +160,64 @@ static void test_yuv(void)
     CHECK((int8_t)(blue & 0xFF) > 100, "blue has U > 0");
 }
 
+static int icdiff(uint32_t a, int shift)
+{
+    return (int)(int8_t)((a >> shift) & 0xFF);
+}
+
+/* 70D 16-bit fast path: same picture as the original integer renderer within
+ * a few LSB, and the half-horizontal variant duplicates the right words. */
+static void test_fast16(void)
+{
+    int xres = 1736, yres = 32, words = 360;
+    uint32_t *img = malloc((size_t)xres * yres * sizeof(uint32_t));
+    uint8_t *buf = calloc(mlp_row_bytes(xres, 16) * yres + 64, 1);
+    for (int i = 0; i < xres * yres; i++) img[i] = rnd() & 0xFFFF;
+    for (int y = 0; y < yres; y++)
+        for (int x = 0; x < xres; x++)
+            ((uint16_t *)(buf + y * mlp_row_bytes(xres, 16)))[x] = img[y * xres + x];
+
+    struct mlp_lut *lut = calloc(1, sizeof(*lut));
+    int black = 2048 << 2, white = 15000 << 2;
+    CHECK(mlp_lut_update(lut, 16, black, white, log2f) == 1, "fast16 lut build");
+    CHECK(lut->shift == 16 - MLP_LUT_BITS, "fast16 shift %d", lut->shift);
+
+    int raw_x[360];
+    for (int k = 0; k < words; k++)
+        raw_x[k] = ((k * (xres - 2)) / (words - 1)) & ~1;
+    struct mlp_col cols[360];
+    mlp_cols_build(cols, raw_x, words, xres, 16);
+
+    int max_y = 0, max_u = 0, max_v = 0;
+    uint32_t out_ref[360], out_fast[360], out_dup[360];
+    for (int yr = 0; yr + 1 < yres; yr += 2)
+    {
+        const uint16_t *r0 = (uint16_t *)(buf + yr * mlp_row_bytes(xres, 16));
+        const uint16_t *r1 = (uint16_t *)(buf + (yr + 1) * mlp_row_bytes(xres, 16));
+        mlp_render_line(out_ref, r0, r1, cols, words, 16, lut, 0);
+        mlp_render_line16_fast(out_fast, r0, r1, cols, words, lut);
+        mlp_render_line16_fast_dup(out_dup, r0, r1, cols, words / 2, lut);
+        for (int k = 0; k < words; k++)
+        {
+            int dy = abs((int)((out_ref[k] >> 8) & 0xFF) - (int)((out_fast[k] >> 8) & 0xFF));
+            int du = abs(icdiff(out_ref[k], 0) - icdiff(out_fast[k], 0));
+            int dv = abs(icdiff(out_ref[k], 16) - icdiff(out_fast[k], 16));
+            if (dy > max_y) max_y = dy;
+            if (du > max_u) max_u = du;
+            if (dv > max_v) max_v = dv;
+            CHECK(dy <= 3 && du <= 3 && dv <= 3, "fast16 row %d k %d diff y %d u %d v %d", yr, k, dy, du, dv);
+            CHECK(out_dup[k] == out_fast[2 * (k / 2)], "dup16 row %d k %d got %08x want %08x",
+                  yr, k, out_dup[k], out_fast[2 * (k / 2)]);
+        }
+    }
+    printf("fast16 ok (max diff y %d u %d v %d)\n", max_y, max_u, max_v);
+    free(img); free(buf); free(lut);
+}
+
 int main(void)
 {
     test_yuv();
+    test_fast16();
     int sizes[][2] = { {1736, 16}, {1280, 12}, {2520, 10}, {64, 6} };
     int bpps[] = { 10, 12, 14, 16 };
     for (unsigned b = 0; b < 4; b++)

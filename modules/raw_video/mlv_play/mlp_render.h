@@ -24,8 +24,25 @@
 
 #include <stdint.h>
 
-#define MLP_LUT_BITS 12
+#define MLP_LUT_BITS 10
 #define MLP_LUT_SIZE (1 << MLP_LUT_BITS)
+
+/*
+ * One entry per LUT bucket: the two gamma curves and three pre-multiplied Y
+ * contributions.  16-bit RGB->YUV uses this interleaved layout so the whole
+ * table needs one base register in the hot loop (the 70D has only 16 of them).
+ *
+ * yr/yg/yb hold (coefficient * gamma) >> 2.  Their sum << 2 is the 10-bit
+ * precision Y value; it comes out within 3 LSB of the exact 8-bit mapping.
+ */
+struct mlp_entry
+{
+    uint8_t rb;                 /* red and blue: +1 EV, like the core preview */
+    uint8_t g;                  /* green */
+    uint16_t yr;                /* 306 * rb >> 2 */
+    uint16_t yg;                /* 601 * g  >> 2 */
+    uint16_t yb;                /* 116 * rb >> 2 */
+};
 
 /* gamma curves, indexed by (raw value >> shift) */
 struct mlp_lut
@@ -34,8 +51,7 @@ struct mlp_lut
     int black;
     int white;
     int shift;
-    uint8_t rb[MLP_LUT_SIZE];   /* red and blue: +1 EV, like the core preview */
-    uint8_t g[MLP_LUT_SIZE];    /* green */
+    struct mlp_entry e[MLP_LUT_SIZE];
 };
 
 /* where to find the two pixels of one RGGB cell column in a row */
@@ -81,8 +97,11 @@ static int mlp_lut_update(struct mlp_lut *lut, int bpp, int black, int white,
         int d = v - black;
         if (d <= 0)
         {
-            lut->rb[i] = 0;
-            lut->g[i] = 0;
+            lut->e[i].rb = 0;
+            lut->e[i].g = 0;
+            lut->e[i].yr = 0;
+            lut->e[i].yg = 0;
+            lut->e[i].yb = 0;
             continue;
         }
 
@@ -96,8 +115,13 @@ static int mlp_lut_update(struct mlp_lut *lut, int bpp, int black, int white,
         fg  = fg  < 0 ? 0 : fg  > 10 ? 10 : fg;
         int g_rb = (int)(frb * 255.0f / 10.0f);
         int g_g  = (int)(fg  * 255.0f / 10.0f);
-        lut->rb[i] = (uint8_t) mlp_clamp(g_rb * g_rb / 255, 0, 255);
-        lut->g[i]  = (uint8_t) mlp_clamp(g_g  * g_g  / 255, 0, 255);
+        uint8_t rb = (uint8_t) mlp_clamp(g_rb * g_rb / 255, 0, 255);
+        uint8_t g  = (uint8_t) mlp_clamp(g_g  * g_g  / 255, 0, 255);
+        lut->e[i].rb = rb;
+        lut->e[i].g  = g;
+        lut->e[i].yr = (uint16_t) ((306 * rb) >> 2);
+        lut->e[i].yg = (uint16_t) ((601 * g)  >> 2);
+        lut->e[i].yb = (uint16_t) ((116 * rb) >> 2);
     }
 
     return 1;
@@ -174,8 +198,7 @@ static void mlp_render_line(uint32_t *dst, const uint16_t *src_row0, const uint1
                             const struct mlp_lut *lut, int gray)
 {
     const int shift = lut->shift;
-    const uint8_t *trb = lut->rb;
-    const uint8_t *tg = lut->g;
+    const struct mlp_entry *e = lut->e;
 
     /* CPU-path tuning for the 70D port: keep the per-frame inner loop free of
      * the loop-invariant gray test.  The old code tested it for every output
@@ -188,7 +211,7 @@ static void mlp_render_line(uint32_t *dst, const uint16_t *src_row0, const uint1
             for (int k = 0; k < count; k++)
             {
                 const struct mlp_col *c = &cols[k];
-                dst[k] = c->valid ? mlp_gray(tg[src_row0[c->word1] >> shift]) : 0;
+                dst[k] = c->valid ? mlp_gray(e[src_row0[c->word1] >> shift].g) : 0;
             }
             return;
         }
@@ -202,7 +225,7 @@ static void mlp_render_line(uint32_t *dst, const uint16_t *src_row0, const uint1
                 continue;
             }
             uint32_t g1 = mlp_px_packed(src_row0, c->word1, c->sh1, mask);
-            dst[k] = mlp_gray(tg[g1 >> shift]);
+            dst[k] = mlp_gray(e[g1 >> shift].g);
         }
         return;
     }
@@ -221,7 +244,7 @@ static void mlp_render_line(uint32_t *dst, const uint16_t *src_row0, const uint1
             int g1 = src_row0[c->word1];
             int g2 = src_row1[c->word];
             int b  = src_row1[c->word1];
-            dst[k] = mlp_uyvy(trb[r >> shift], tg[((g1 + g2) >> 1) >> shift], trb[b >> shift]);
+            dst[k] = mlp_uyvy(e[r >> shift].rb, e[((g1 + g2) >> 1) >> shift].g, e[b >> shift].rb);
         }
         return;
     }
@@ -239,7 +262,70 @@ static void mlp_render_line(uint32_t *dst, const uint16_t *src_row0, const uint1
         uint32_t g1 = mlp_px_packed(src_row0, c->word1, c->sh1, mask);
         uint32_t g2 = mlp_px_packed(src_row1, c->word,  c->sh0, mask);
         uint32_t b  = mlp_px_packed(src_row1, c->word1, c->sh1, mask);
-        dst[k] = mlp_uyvy(trb[r >> shift], tg[((g1 + g2) >> 1) >> shift], trb[b >> shift]);
+        dst[k] = mlp_uyvy(e[r >> shift].rb, e[((g1 + g2) >> 1) >> shift].g, e[b >> shift].rb);
+    }
+}
+
+/*
+ * 16-bit colour fast path (70D): the raw rows are read as aligned 32-bit
+ * pairs (R,G) and (G,B), and the LUT entry holds the gamma value and its Y
+ * contribution.  U/V are derived from (B-Y) and (R-Y), with Y kept at 10-bit
+ * precision for the subtract; against the original integer formulas the
+ * error is at most 3 LSB (see the host test).
+ *
+ * Only valid columns, an even xRes and aligned rows may use this.
+ */
+static inline uint32_t mlp_px16_fast(const uint16_t *row0, const uint16_t *row1,
+                                     const struct mlp_col *c, const struct mlp_entry *e,
+                                     int k577, int k730)
+{
+    const int shift = 16 - MLP_LUT_BITS;
+    uint32_t w = c->word;
+    uint32_t rg = *(const uint32_t *)(row0 + w);
+    uint32_t gb = *(const uint32_t *)(row1 + w);
+    unsigned ri = (rg & 0xFFFFu) >> shift;
+    unsigned gi = (((rg >> 16) + (gb & 0xFFFFu)) >> 1) >> shift;
+    unsigned bi = (gb >> 16) >> shift;
+    const struct mlp_entry *er = &e[ri];
+    const struct mlp_entry *eg = &e[gi];
+    const struct mlp_entry *eb = &e[bi];
+    int r = er->rb;
+    int b = eb->rb;
+    unsigned y10 = ((unsigned) er->yr + eg->yg + eb->yb) << 2;
+    int y = y10 >> 10;
+    int u = (((b << 10) - (int) y10) * k577) >> 20;
+    int v = (((r << 10) - (int) y10) * k730) >> 20;
+    return ((uint32_t) u & 0xFF) | ((uint32_t) y << 8) |
+           (((uint32_t) v & 0xFF) << 16) | ((uint32_t) y << 24);
+}
+
+static void mlp_render_line16_fast(uint32_t *dst, const uint16_t *row0, const uint16_t *row1,
+                                   const struct mlp_col *cols, int count, const struct mlp_lut *lut)
+{
+    const struct mlp_entry *e = lut->e;
+    int k577 = 577, k730 = 730;
+#ifdef __arm__
+    /* Keep GCC from replacing these by four-instruction shift/add chains. */
+    asm volatile("" : "+r"(k577), "+r"(k730));
+#endif
+    for (int k = 0; k < count; k++)
+        dst[k] = mlp_px16_fast(row0, row1, &cols[k], e, k577, k730);
+}
+
+/* half horizontal resolution: one colour cell for two UYVY words */
+static void mlp_render_line16_fast_dup(uint32_t *dst, const uint16_t *row0, const uint16_t *row1,
+                                       const struct mlp_col *cols, int half_count, const struct mlp_lut *lut)
+{
+    const struct mlp_entry *e = lut->e;
+    int k577 = 577, k730 = 730;
+#ifdef __arm__
+    asm volatile("" : "+r"(k577), "+r"(k730));
+#endif
+    for (int k = 0; k < half_count; k++)
+    {
+        uint32_t v = mlp_px16_fast(row0, row1, &cols[2 * k], e, k577, k730);
+        dst[2 * k] = v;
+        dst[2 * k + 1] = v;
     }
 }
 
