@@ -23,3 +23,6 @@
 #define FEATURE_FOCUS_PEAK_DISP_FILTER
 #define FEATURE_CROP_MODE_HACK
 #define FEATURE_EYEFI_TRICKS
+
+/* Shared native Video OS LiveView header and in-core recording tally. */
+#define FEATURE_VIDEOOS_HUD_NATIVE

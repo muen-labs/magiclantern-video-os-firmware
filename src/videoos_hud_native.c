@@ -33,7 +33,14 @@
 /* FULL is the default for this first proof so the meters can be inspected
  * immediately.  RED ONLY follows the accepted automatic-reveal behaviour. */
 CONFIG_INT("videoos.hud.vu", videoos_hud_vu_mode, 1);
-CONFIG_INT(VIDEOOS_TALLY_ENABLED_KEY, videoos_tally_enabled, 0);
+/* 700D is the dedicated 4K-class shooter profile: its in-core tally starts
+ * enabled.  70D/6D keep the original opt-in default. */
+#if defined(CONFIG_700D)
+#define VIDEOOS_TALLY_DEFAULT 1
+#else
+#define VIDEOOS_TALLY_DEFAULT 0
+#endif
+CONFIG_INT(VIDEOOS_TALLY_ENABLED_KEY, videoos_tally_enabled, VIDEOOS_TALLY_DEFAULT);
 
 static int vo70_drawn;
 static int vo70_drawn_y;
