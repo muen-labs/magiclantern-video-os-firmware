@@ -83,7 +83,7 @@ every UHS card.
 
 Pause tag: `wip-70d-20261220`
 
-Prototype: [muen-dev/magiclantern-video-os-design](https://github.com/muen-dev/magiclantern-video-os-design)
+Prototype: [muen-labs/magiclantern-video-os-design](https://github.com/muen-labs/magiclantern-video-os-design)
 
 Detailed build notes: [VIDEO-MENU-70D.md](VIDEO-MENU-70D.md)
 

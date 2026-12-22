@@ -97,7 +97,7 @@ The core and symbol files must be installed as a matching pair. Do not mix 70D a
 
 ## Source and packages
 
-- Repository: <https://github.com/muen-dev/magiclantern-video-os-firmware>
+- Repository: <https://github.com/muen-labs/magiclantern-video-os-firmware>
 - Branch: `feature/700d-videoos-full` (contains the shared 70D/6D changes despite the historical branch name)
 - Core HUD meter fix commit: `43eaeaf00`
 - Automatic shutter-angle commit: `8095ff077`
