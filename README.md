@@ -270,10 +270,10 @@ opacity is approximated by a periodic red dither, not real alpha blending.
 - **Aperture:** editable. Choices come from the attached lens's reported raw
   aperture range and are written through `lens_set_rawaperture()` with live
   read-back and rollback on rejection.
-- **ISO:** editable. Choices come from ML's Canon ISO table; D+ raises the
+- **ISO:** editable. Choices come from ML's native ISO table; D+ raises the
   minimum to ISO 200 and ML digital ISO gain is shown as equivalent ISO with
   its gain offset preserved. Writes use `lens_set_rawiso()`.
-- **Shutter angle:** selecting an angle computes the nearest Canon base shutter
+- **Shutter angle:** selecting an angle computes the nearest native camera shutter
   and automatically sets ML's fine-tuning timer offset. The manual fine-tune
   stepper remains available as a trim. Precision is approximate (the intended
   result is close to 180° → 1/48 s at 24p).
@@ -292,7 +292,7 @@ opacity is approximated by a periodic red dither, not real alpha blending.
 
 Other prototype rows such as **Expo Lock**, parts of the Audio/Media pages and
 some Movie Tools remain presentation state and must not be relied on as real
-settings. The proven manual path is Canon **M** mode with a fixed numeric ISO,
+settings. The proven manual path is the camera's **M** mode with a fixed numeric ISO,
 Aperture from the live lens list, and a selected Shutter Angle. Use stock ML
 menus for features not listed as wired above.
 
