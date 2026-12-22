@@ -1,8 +1,8 @@
-# MLV Player refresh — EOS 70D port
+# MLV Player refresh — EOS 70D / EOS 6D port
 
 This is a port of the `mlv_play2` playback work from
 [`anibarro/magiclantern_simplified`](https://github.com/anibarro/magiclantern_simplified/tree/mlv_play2)
-to this independent EOS 70D Video OS tree. Upstream head at import:
+to this independent EOS 70D / EOS 6D Video OS tree. Upstream head at import:
 `de5c645bd` (2026-12-18), a merge of `feat/mlv-play-modern-controls` and
 `fix/mlv-play-first-pass-audio`.
 
@@ -11,9 +11,9 @@ to this independent EOS 70D Video OS tree. Upstream head at import:
 The complete upstream `modules/raw_video/mlv_play/` source at that head was
 imported into the existing module directory, together with the host renderer
 test (`tests/mlv_play/test_mlp_render.c`, `build_tools/test_mlp_render.py`).
-No core source changes were needed. The module builds cleanly for the EOS 70D
-against this tree's current core headers and links against the current 70D
-symbols.
+No core source changes were needed. The module builds cleanly against this
+tree's current core headers and links against both the current 70D and 6D
+symbols. The same camera-independent `mlv_play.mo` serves both cameras.
 
 The playback refresh includes:
 
@@ -29,18 +29,18 @@ The playback refresh includes:
   resizer, double-buffered LCD output, and clip audio through the camera's
   sound driver.
 
-### What runs on the EOS 70D
+### What runs on the EOS 70D / EOS 6D
 
 The hardware-specific paths are guarded inside the imported headers with
 `is_camera("EOSM", "2.0.2")`: `mlp_engine.h`, `mlp_resize.h`, `mlp_dbuf.h`,
 `mlp_audio.h` and the touch code in `mlp_ui.h`. That guard was already in the
-upstream source. On the 70D those helpers disable themselves and the player
-uses the new **CPU renderer** with the same new UI and key controls. The new
-renderer replaces the old preview path for packed 10/12/14/16-bit frames and
-is not EOS-M specific.
+upstream source. On the 70D and 6D those helpers disable themselves and the
+player uses the new **CPU renderer** with the same new UI and key controls.
+The new renderer replaces the old preview path for packed
+10/12/14/16-bit frames and is not EOS-M specific.
 
-The 70D has no touchscreen, so the touch-only EOS M interactions do not
-apply. Use the camera keys:
+The 70D and 6D have no touchscreen, so the touch-only EOS M interactions do
+not apply. Use the camera keys:
 
 - **SET** shows the control bar; **Q** toggles it; Left/Right move the focus
   and SET activates the focused control.
@@ -50,16 +50,18 @@ apply. Use the camera keys:
 - **INFO** toggles clip details; **TRASH** asks before deleting.
 - **PLAY** while in Live View opens the latest recording paused.
 
-These key paths are the upstream generic ones and compile for the 70D. The
-touch path remains EOS M only. No 70D-specific hardware addresses were
-reverse engineered, so on this camera the EOS M image-engine, resizer,
-double-buffer and SoundDev audio accelerations are **not enabled**; playback
-is CPU-rendered and silent. The new renderer/UI are the substantive 70D port.
+These key paths are the upstream generic ones and compile for both cameras.
+The touch path remains EOS M only. No 70D- or 6D-specific hardware addresses
+were reverse engineered, so on these cameras the EOS M image-engine,
+resizer, double-buffer and SoundDev audio accelerations are **not enabled**;
+playback is CPU-rendered and silent. The new renderer/UI are the substantive
+port on both cameras.
 
 ## Verification
 
 - `make -C modules/raw_video/mlv_play -j8` for the 70D tree: **PASS**, no
-  warnings. Module: 96,744 bytes.
+  warnings. Module: 96,744 bytes. The 6D core also builds against the same
+  camera-independent module; imports resolve against the 6D symbol file.
 - `python3 build_tools/test_mlp_render.py`: **all ok** (10/12/14/16-bit
   packed extraction, LUTs, gamma, YUV conversion, and rendered UYV lines).
   This is the upstream host test for the generic CPU renderer.
@@ -67,16 +69,19 @@ is CPU-rendered and silent. The new renderer/UI are the substantive 70D port.
 - Module dependency check against the 70D symbol file: every import resolves
   except `lossless_decompress_raw`, which comes from `silent.mo` exactly as it
   did in the old MLV player. `silent.mo` is part of the normal ML module set.
-- **Not yet tested on a physical EOS 70D.** In particular the new key-driven
-  UI, CPU renderer speed on 70D hardware, and compressed-clip 16-bit decode
-  still need a camera test.
+- **On-camera EOS 70D (initial):** the new UI and playback run; the user
+  reports a large improvement. The full-color CPU path is still render-bound
+  in a diagnostic timing run (~109 ms per frame for 1832x1222 14-bit LJ92),
+  so 24 fps colour will need more work. **EOS 6D: not yet tested on camera.**
+  In particular the new key-driven UI and compressed-clip 16-bit decode need
+  a 6D camera test.
 
-## Install / test on a 70D card
+## Install / test on a 70D or 6D card
 
-The delivered `ML/modules/mlv_play.mo` is the 70D-built module; add an empty
-`ML/SETTINGS/mlv_play.en` so Magic Lantern loads it at boot. Keep `silent.mo`
-on the card (normal ML module). No `mlv_play.cfg` is required for a first
-test; defaults are used.
+The delivered `ML/modules/mlv_play.mo` is the 70D/6D-built module (the same
+binary serves both); add an empty `ML/SETTINGS/mlv_play.en` so Magic Lantern
+loads it at boot. Keep `silent.mo` on the card (normal ML module). No
+`mlv_play.cfg` is required for a first test; defaults are used.
 
 1. Power the camera off and back up the card.
 2. Replace `ML/modules/mlv_play.mo` with the delivered module and add
