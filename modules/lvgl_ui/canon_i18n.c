@@ -285,7 +285,7 @@ static const struct { const char *en; const char *ja; } ja_table[] = {
     { "Electronic level indicator in 0.5 degree steps.", "0.5度刻みの電子水準器を表示します。" },
     { "Enable ML Benchmarks to test the card. The actions appear below when ON.", "ML ベンチマークを有効にしてカードをテストします。 ON の場合、アクションは以下に表示されます。" },
     { "Enable MLV recording. Requires LiveView and Movie mode.", "MLV 記録を有効にします。ライブビューおよびムービー モードが必要です。" },
-    { "Enable sound", "サウンドを有効にする" },
+    { "Enable audio", "音声を有効にする" },
     { "Enable to override active picture style while recording.", "録画中に、現在のピクチャースタイルを上書きできるようにします。" },
     { "Enable while recording", "録画中も有効" },
     { "Enable zoom when you hold the shutter halfway pressed.", "シャッターを半押ししている間、ズームを有効にします。" },

@@ -271,7 +271,7 @@ const canon_row_t canon_rows[CANON_ROW_COUNT] = {
     { "shutterLock", "Shutter Lock", "Lock shutter speed in movie mode so it cannot change by accident.", 42, 0, 0, 0xffff, 0 },
     { "movieLogging", "Movie Logging", "Save per-clip metadata in an .LOG file.", 43, 0, 0, 0xffff, 0 },
     { "timeIndicator", "Time Indicator", "Recording time readout on screen.", 44, 163, 4, 0xffff, 1 },
-    { "soundEnabled", "Enable sound", "Record sound into the MLV file with mlv_snd.", 45, 0, 0, 0xffff, 0 },
+    { "soundEnabled", "Enable audio", "Record audio into the MLV file with mlv_snd.", 45, 0, 0, 0xffff, 0 },
     { "sampleRate", "Sampling rate", "MLV audio sample rate.", 46, 167, 5, 0xffff, 1 },
     { "audioDelay", "Audio delay", "Delay audio by this many frames (experimental).", 47, 172, 7, 0xffff, 1 },
     { "globalDraw", "Global Draw", "Master ML overlay switch. OFF hides all ML graphics.", 48, 179, 4, 0xffff, 1 },
