@@ -14,6 +14,7 @@
 #include <menu.h>
 #include <property.h>
 #include <lens.h>
+#include <shoot.h>
 #ifdef MODULE
 #include <module.h>
 #include <config.h>
@@ -172,6 +173,12 @@ static canon_option_t aperture_options[APERTURE_MENU_MAX];
 static char aperture_option_labels[APERTURE_MENU_MAX][16];
 static uint8_t aperture_option_raw[APERTURE_MENU_MAX];
 static int aperture_option_count;
+
+#define ISO_MENU_MAX 40
+static canon_option_t iso_options[ISO_MENU_MAX];
+static char iso_option_labels[ISO_MENU_MAX][16];
+static uint8_t iso_option_raw[ISO_MENU_MAX];
+static int iso_option_count;
 
 struct canon_ui
 {
@@ -403,6 +410,54 @@ static void build_aperture_options(void)
         aperture_options[n].detail = "";
         aperture_options[n].locked = 0;
         aperture_option_raw[n] = (uint8_t)raw;
+    }
+}
+
+static void sync_iso_value_from_camera(void)
+{
+    int iid = find_value_id("iso");
+    if (iid < 0) return;
+    static char iso_display[16];
+    if (!lens_info.raw_iso)
+        snprintf(iso_display, sizeof(iso_display), "Auto");
+    else
+        snprintf(iso_display, sizeof(iso_display), "%d", raw2iso(lens_info.iso_equiv_raw));
+    values[iid] = iso_display;
+}
+
+/* Build from ML's actual Canon ISO table, not the old Video OS preset list.
+ * D+ (Highlight Tone Priority) raises MIN_ISO to raw 80 = ISO 200.  When ML
+ * digital ISO gain is active, preserve that gain offset and expose only the
+ * native stops ML itself uses in that mode; labels show the equivalent ISO. */
+static void build_iso_options(void)
+{
+    iso_option_count = 0;
+    int gain = get_digic_iso_gain_movie();
+    int offset = (gain != 1024 && is_movie_mode()) ? gain_to_ev_scaled(gain, 8) - 80 : 0;
+    int min_raw = MIN_ISO;
+    for (int i = 0; i < (int)COUNT(values_iso) && iso_option_count < ISO_MENU_MAX; i++)
+    {
+        int raw = codes_iso[i];
+        int iso = values_iso[i];
+        if (iso == 0)
+        {
+            /* Auto first, as on the camera. */
+        }
+        else
+        {
+            if (raw < min_raw || raw > MAX_ISO) continue;
+            if (offset ? !is_native_iso(iso) : !is_round_iso(iso)) continue;
+            if (raw + offset <= 0) continue;
+        }
+        int n = iso_option_count++;
+        if (iso == 0)
+            snprintf(iso_option_labels[n], sizeof(iso_option_labels[n]), "Auto");
+        else
+            snprintf(iso_option_labels[n], sizeof(iso_option_labels[n]), "%d", raw2iso(raw + offset));
+        iso_options[n].label = iso_option_labels[n];
+        iso_options[n].detail = "";
+        iso_options[n].locked = 0;
+        iso_option_raw[n] = (uint8_t)raw;
     }
 }
 
@@ -843,7 +898,9 @@ static int option_applied(const canon_row_t *row, const canon_option_t *option)
 static void set_option_cursor(int cursor)
 {
     const canon_row_t *row = &canon_rows[v.open];
-    int count = strcmp(row->id, "aperture") == 0 ? aperture_option_count : row->option_count;
+    int count = row->option_count;
+    if (strcmp(row->id, "aperture") == 0) count = aperture_option_count;
+    else if (strcmp(row->id, "iso") == 0) count = iso_option_count;
     if (count <= 0) return;
     if (cursor < 0) cursor = 0;
     if (cursor >= count) cursor = count - 1;
@@ -862,14 +919,21 @@ static void open_selected_row(void)
 {
     const canon_row_t *row = &canon_rows[v.focus];
     if (row->kind != CANON_KIND_CHOICE) return;
-    if (strcmp(row->id, "aperture") == 0)
+    int is_aperture = strcmp(row->id, "aperture") == 0;
+    int is_iso = strcmp(row->id, "iso") == 0;
+    if (is_aperture)
         build_aperture_options();
-    const canon_option_t *choices = strcmp(row->id, "aperture") == 0
-        ? aperture_options : &canon_options[row->option_start];
-    int count = strcmp(row->id, "aperture") == 0 ? aperture_option_count : row->option_count;
+    else if (is_iso)
+        build_iso_options();
+    const canon_option_t *choices = is_aperture ? aperture_options
+        : is_iso ? iso_options : &canon_options[row->option_start];
+    int count = is_aperture ? aperture_option_count
+        : is_iso ? iso_option_count : row->option_count;
     if (count <= 0)
     {
-        snprintf(v.note, sizeof(v.note), "%s", "No aperture values reported by this lens.");
+        snprintf(v.note, sizeof(v.note), "%s",
+                 is_iso ? "No ISO values reported by the camera."
+                        : "No aperture values reported by this lens.");
         v.note_warning = 1;
         return;
     }
@@ -908,8 +972,9 @@ static void apply_option(const canon_option_t *option)
     const char *previous_value = values[row->value_id];
     values[row->value_id] = option->label;
     int is_aperture = strcmp(row->id, "aperture") == 0;
-    int option_index = is_aperture
-        ? (int)(option - &aperture_options[0])
+    int is_iso = strcmp(row->id, "iso") == 0;
+    int option_index = is_aperture ? (int)(option - &aperture_options[0])
+        : is_iso ? (int)(option - &iso_options[0])
         : (int)(option - &canon_options[0]) - row->option_start;
     const char *apply_warning = NULL;
     char overlay_warning[128];
@@ -928,6 +993,26 @@ static void apply_option(const canon_option_t *option)
             close_options();
             v.focus = (int)(row - canon_rows);
             snprintf(v.note, sizeof(v.note), "Aperture set to %s.", values[row->value_id]);
+            v.note_warning = 0;
+            return;
+        }
+    }
+    else if (is_iso)
+    {
+        int raw = (option_index >= 0 && option_index < iso_option_count)
+            ? iso_option_raw[option_index] : -1;
+        if (raw < 0 || !lens_set_rawiso(raw))
+        {
+            values[row->value_id] = previous_value;
+            sync_iso_value_from_camera();
+            apply_warning = "Camera rejected that ISO. Still using its actual value.";
+        }
+        else
+        {
+            sync_iso_value_from_camera();
+            close_options();
+            v.focus = (int)(row - canon_rows);
+            snprintf(v.note, sizeof(v.note), "ISO set to %s.", values[row->value_id]);
             v.note_warning = 0;
             return;
         }
@@ -1192,6 +1277,22 @@ static void fill_row(int slot, int row_index, int y, int focused)
         set_text_colour(v.row_meta[slot], C_DIM);
         set_hidden(v.row_meta[slot], 0);
     }
+    else if (strcmp(row->id, "iso") == 0)
+    {
+        char meta[32] = "";
+        if (get_htp()) snprintf(meta, sizeof(meta), "D+");
+        int gain = get_digic_iso_gain_movie();
+        if (gain != 1024 && is_movie_mode())
+        {
+            int ev = (gain_to_ev_scaled(gain, 8) - 80) * 10 / 8;
+            int aev = ev < 0 ? -ev : ev;
+            snprintf(meta + strlen(meta), sizeof(meta) - strlen(meta),
+                     "%sML ISO %s%d.%d EV", meta[0] ? " · " : "", ev < 0 ? "-" : "+", aev / 10, aev % 10);
+        }
+        set_text(v.row_meta[slot], meta);
+        set_text_colour(v.row_meta[slot], C_DIM);
+        set_hidden(v.row_meta[slot], !meta[0]);
+    }
     else
     {
         set_hidden(v.row_meta[slot], 1);
@@ -1221,6 +1322,7 @@ static void update_standard_page(void)
     const canon_tab_t *tab = &canon_tabs[v.tab];
     const canon_page_t *page = &canon_pages[tab->page_start + v.page];
     sync_aperture_value_from_camera();
+    sync_iso_value_from_camera();
 
     /* tabs */
     for (int i = 0; i < CANON_TAB_SLOTS; i++)
@@ -1288,8 +1390,10 @@ static void update_open_choice(void)
     const canon_row_t *row = &canon_rows[v.open];
     const canon_tab_t *tab = &canon_tabs[v.tab];
     const canon_page_t *page = &canon_pages[tab->page_start + v.page];
-    const canon_option_t *options = strcmp(row->id, "aperture") == 0
-        ? aperture_options : &canon_options[row->option_start];
+    int is_iso = strcmp(row->id, "iso") == 0;
+    int is_aperture = strcmp(row->id, "aperture") == 0;
+    const canon_option_t *options = is_aperture ? aperture_options
+        : is_iso ? iso_options : &canon_options[row->option_start];
 
     set_text(v.title, canon_i18n(tab->title));
 
@@ -1297,7 +1401,8 @@ static void update_open_choice(void)
     for (int i = 1; i < CANON_ROW_SLOTS; i++)
         set_hidden(v.row_box[i], 1);
 
-    int count = strcmp(row->id, "aperture") == 0 ? aperture_option_count : row->option_count;
+    int count = is_aperture ? aperture_option_count
+        : is_iso ? iso_option_count : row->option_count;
     int shown = count < CANON_OPTION_SLOTS ? count : CANON_OPTION_SLOTS;
     lv_obj_set_size(v.panel, ACCORDION_W, 4 + shown * OPTION_H);
     lv_obj_set_style_border_width(v.panel, 2, LV_PART_MAIN);
@@ -1732,7 +1837,9 @@ int canon_menu_key(enum menu_renderer_key key)
         {
             const canon_option_t *choice = strcmp(row->id, "aperture") == 0
                 ? &aperture_options[v.option_cursor]
-                : &canon_options[row->option_start + v.option_cursor];
+                : strcmp(row->id, "iso") == 0
+                    ? &iso_options[v.option_cursor]
+                    : &canon_options[row->option_start + v.option_cursor];
             apply_option(choice);
         }
         else if (key == MENU_RENDERER_KEY_BACK)

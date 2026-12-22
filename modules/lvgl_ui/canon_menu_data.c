@@ -234,7 +234,7 @@ const canon_option_t canon_options[CANON_OPTION_COUNT] = {
 const canon_row_t canon_rows[CANON_ROW_COUNT] = {
 
     { "whiteBalance", "White Balance", "Video white balance - Auto, Kelvin or Canon preset.", 0, 0, 7, 0xffff, 1 },
-    { "iso", "ISO", "Manual ISO or Auto ISO in movie mode.", 1, 7, 9, 0xffff, 1 },
+    { "iso", "ISO", "Live ISO choices from ML's Canon ISO table, adjusted for D+ (ISO 200 minimum) and ML digital ISO gain when active.", 1, 0, 0, 0xffff, 1 },
     { "shutter", "Shutter", "Shutter angle; 180° is the normal movie starting point.", 2, 16, 5, 0xffff, 1 },
     { "shutterFineTune", "Shutter fine-tuning", "Left/Right trims shutter timing. Value is the resulting shutter speed. At 24p, nudge 1/50 toward 1/48.", 18, 0, 0, 0xffff, 4 },
     { "aperture", "Aperture", "Lens aperture. Choices come from the attached lens's reported range and are applied through Canon's aperture control.", 3, 0, 0, 0xffff, 1 },
