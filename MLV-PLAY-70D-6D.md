@@ -110,3 +110,23 @@ reference. The hardware-specific addresses are not used on the 70D.
 Licensing remains GPL-2.0-or-later, as in the imported MLV Player sources.
 **This project is independent and NOT ASSOCIATED WITH MAGIC LANTERN** — see
 [DISCLAIMER.md](DISCLAIMER.md).
+
+## First 70D CPU optimization attempt (2026-12-21)
+
+The on-camera diagnostic log shows full-color CPU rendering at about 109 ms
+per 1832×1222 14-bit LJ92 frame (reader waiting 61 ms for the render task),
+so the CPU renderer is the first target. `mlv_play.mo` for this test is built
+with:
+
+- the gray/color branch hoisted out of `mlp_render_line`'s per-word loop;
+- per-module `-O3 -funroll-loops` (the rest of ML uses size-oriented `-Os`),
+  with `-Wno-error=stringop-truncation` for two pre-existing warnings enabled
+  only at this optimization level.
+
+The test module is 132,096 bytes (SHA-256
+`85798083e937b6afa73e36f113be69199903eff05ad026c29a11570fdf1203bb`)
+and its imports resolve against the card's 70D symbol file. The card
+`mlv_play.cfg` for this run is `play.quality=0`, `play.exact_fps=0`,
+`play.engine=0`, `play.hw_resize=0` (full-color, all-frames CPU path).
+**This is not yet camera-verified**; compare playback speed with the
+previous non-optimized module (96,744 bytes).

@@ -177,8 +177,22 @@ static void mlp_render_line(uint32_t *dst, const uint16_t *src_row0, const uint1
     const uint8_t *trb = lut->rb;
     const uint8_t *tg = lut->g;
 
-    if (bpp == 16)
+    /* CPU-path tuning for the 70D port: keep the per-frame inner loop free of
+     * the loop-invariant gray test.  The old code tested it for every output
+     * word.  A separate gray loop is identical in output and costs less on
+     * the ARMv5TE module target. */
+    if (gray)
     {
+        if (bpp == 16)
+        {
+            for (int k = 0; k < count; k++)
+            {
+                const struct mlp_col *c = &cols[k];
+                dst[k] = c->valid ? mlp_gray(tg[src_row0[c->word1] >> shift]) : 0;
+            }
+            return;
+        }
+        const uint32_t mask = (1u << bpp) - 1;
         for (int k = 0; k < count; k++)
         {
             const struct mlp_col *c = &cols[k];
@@ -187,9 +201,20 @@ static void mlp_render_line(uint32_t *dst, const uint16_t *src_row0, const uint1
                 dst[k] = 0;
                 continue;
             }
-            if (gray)
+            uint32_t g1 = mlp_px_packed(src_row0, c->word1, c->sh1, mask);
+            dst[k] = mlp_gray(tg[g1 >> shift]);
+        }
+        return;
+    }
+
+    if (bpp == 16)
+    {
+        for (int k = 0; k < count; k++)
+        {
+            const struct mlp_col *c = &cols[k];
+            if (!c->valid)
             {
-                dst[k] = mlp_gray(tg[src_row0[c->word1] >> shift]);
+                dst[k] = 0;
                 continue;
             }
             int r  = src_row0[c->word];
@@ -208,12 +233,6 @@ static void mlp_render_line(uint32_t *dst, const uint16_t *src_row0, const uint1
         if (!c->valid)
         {
             dst[k] = 0;
-            continue;
-        }
-        if (gray)
-        {
-            uint32_t g1 = mlp_px_packed(src_row0, c->word1, c->sh1, mask);
-            dst[k] = mlp_gray(tg[g1 >> shift]);
             continue;
         }
         uint32_t r  = mlp_px_packed(src_row0, c->word,  c->sh0, mask);
