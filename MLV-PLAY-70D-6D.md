@@ -180,3 +180,19 @@ non-diagnostic build is 133,608 bytes, SHA-256
 `fa3375849907d8c21ae32032f832c7aabcc800b61629620937eb0acf266053c7`.
 The card `mlv_play.cfg` has `play.engine=0`, `play.hw_resize=0`,
 `play.fast_color=1`, `play.async=1`.
+
+### User result and 6D preparation (2026-12-22 ~00:22)
+
+On the 70D the user reported the pass-2 trial **"very smooth now — a little
+sped up looking but smooth"**. The sped-up look is all-frames mode
+(`play.exact_fps=0`): frames are shown as fast as the CPU can produce them.
+Set `play.exact_fps=1` to pace playback to the clip's recorded fps (frames
+are skipped to keep real time).
+
+The same clean/diagnostic modules and flags were prepared for the 6D in
+`deliverables/video-os-6d-mlv-play2-opt2-20261222/` (imports checked against
+`6D_116.sym`: all resolve; `lossless_decompress_raw` still comes from
+`silent.mo`). When the card was inserted for installation it reported
+`Magic Lantern 2026-12-22.700D.115` with `700D_115.sym` (and the original
+48,120-byte `mlv_play.mo`), so it was a 700D card and was left untouched.
+The 6D camera test is pending insertion of the 6D card.
