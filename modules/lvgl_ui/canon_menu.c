@@ -39,6 +39,8 @@ extern int shutter_finetune_get_adjusted_timer(void);
 extern int fps_get_current_x1000(void);
 extern int __recording;
 extern int __recording_custom;
+extern int auto_iso_range;
+static void overlay_set_value(const char *id, const char *text);
 
 /* Core config API: the Video OS SD rows control the real sd_clock module. */
 extern int get_config_var(const char *name);
@@ -623,6 +625,83 @@ static int real_raw_set(const char *entry, int value)
     return menu_set_value_from_script("RAW video", entry, value);
 }
 
+/* Canon's native Auto ISO range is a two-byte property:
+ * low byte = maximum ISO code, high byte = minimum ISO code.
+ * It is safer than ML's disabled lvae_iso_min/max experiment. */
+static const struct { const char *label; int raw; } auto_iso_min_options[] =
+{
+    { "100", 72 }, { "200", 80 }, { "400", 88 },
+    { "800", 96 }, { "1600", 104 }, { "3200", 112 },
+};
+static const struct { const char *label; int raw; } auto_iso_max_options[] =
+{
+    { "800", 96 }, { "1600", 104 }, { "3200", 112 },
+    { "6400", 120 }, { "12800", 128 },
+};
+
+static int auto_iso_raw_for_label(int is_min, const char *label)
+{
+    int count = is_min ? (int)COUNT(auto_iso_min_options)
+                       : (int)COUNT(auto_iso_max_options);
+    for (int i = 0; i < count; i++)
+    {
+        const char *candidate = is_min ? auto_iso_min_options[i].label
+                                       : auto_iso_max_options[i].label;
+        if (strcmp(candidate, label) == 0)
+            return is_min ? auto_iso_min_options[i].raw : auto_iso_max_options[i].raw;
+    }
+    return -1;
+}
+
+static const char *auto_iso_label_for_raw(int is_min, int raw)
+{
+    int count = is_min ? (int)COUNT(auto_iso_min_options)
+                       : (int)COUNT(auto_iso_max_options);
+    for (int i = 0; i < count; i++)
+    {
+        if (is_min && auto_iso_min_options[i].raw == raw)
+            return auto_iso_min_options[i].label;
+        if (!is_min && auto_iso_max_options[i].raw == raw)
+            return auto_iso_max_options[i].label;
+    }
+    return NULL;
+}
+
+static void sync_auto_iso_limits_from_camera(void)
+{
+    uint32_t range = (uint32_t)auto_iso_range;
+    const char *min_label = auto_iso_label_for_raw(1, (int)((range >> 8) & 0xff));
+    const char *max_label = auto_iso_label_for_raw(0, (int)(range & 0xff));
+    if (min_label) overlay_set_value("minMovieAutoIso", min_label);
+    if (max_label) overlay_set_value("maxMovieAutoIso", max_label);
+}
+
+static int set_auto_iso_limit(int is_min, const char *label)
+{
+    int raw = auto_iso_raw_for_label(is_min, label);
+    if (raw < 0) return 0;
+
+    uint32_t old_range = (uint32_t)auto_iso_range;
+    uint32_t new_range = is_min
+        ? (old_range & ~0xff00U) | ((uint32_t)raw << 8)
+        : (old_range & ~0xffU) | (uint32_t)raw;
+    if ((new_range & 0xffffU) == (old_range & 0xffffU)) return 1;
+
+    int ack = prop_request_change_wait(PROP_AUTO_ISO_RANGE, &new_range, 2, 250);
+    if (ack && (((uint32_t)auto_iso_range & 0xffffU) == (new_range & 0xffffU)))
+        return 1;
+
+    /* The camera may clamp or reject a limit. Put back what was there and
+     * let the caller display the actual value again. */
+    if (ack)
+    {
+        uint32_t restore = old_range;
+        prop_request_change_wait(PROP_AUTO_ISO_RANGE, &restore, 2, 250);
+    }
+    sync_auto_iso_limits_from_camera();
+    return 0;
+}
+
 /* One-time base profile required for a sensible open-gate screen on70D:
  * aspect3:2 (index12 in the 18-choice aspect list),14-bit lossless
  * (index3), and Preview=Real-time (actual ML order: Auto0, Real-time1). */
@@ -792,6 +871,14 @@ static int overlay_choice_write(const char *id, const char *label, int option_in
         entry = "Waveform Size";
         if (option_index < 0 || option_index > 2) return 0;
     }
+    else if (strcmp(id, "preRecord") == 0)
+    {
+        /* mlv_lite's Pre-record value is seconds: OFF=0, 1..10 seconds. */
+        if (option_index < 0 || option_index > 10) return 0;
+        menu = "RAW video";
+        entry = "Pre-record";
+        value = option_index;
+    }
     else
     {
         return -1;
@@ -896,6 +983,14 @@ static void sync_overlay_values_from_camera(void)
     /* The saved language also drives canon_i18n at module init.  Reflect that
      * actual boot state in the picker instead of leaving the initial English. */
     overlay_set_value("language", videoos_menu_language ? "日本語" : "English");
+    {
+        static const char *const pre_record_text[] =
+            { "OFF", "1 second", "2 seconds", "3 seconds", "4 seconds", "5 seconds",
+              "6 seconds", "7 seconds", "8 seconds", "9 seconds", "10 seconds" };
+        n = menu_get_value_from_script("RAW video", "Pre-record");
+        if (n >= 0 && n <= 10) overlay_set_value("preRecord", pre_record_text[n]);
+    }
+    sync_auto_iso_limits_from_camera();
 }
 
 static int row_visible(int row_index)
@@ -1129,6 +1224,29 @@ static void apply_option(const canon_option_t *option)
         {
             values[row->value_id] = previous_value;
             apply_warning = "Could not change Canon movie frame rate. Stop recording and try again.";
+        }
+    }
+    else if (strcmp(row->id, "minMovieAutoIso") == 0 ||
+             strcmp(row->id, "maxMovieAutoIso") == 0)
+    {
+        int is_min = strcmp(row->id, "minMovieAutoIso") == 0;
+        if (!set_auto_iso_limit(is_min, option->label))
+        {
+            values[row->value_id] = previous_value;
+            sync_auto_iso_limits_from_camera();
+            apply_warning = is_min
+                ? "Camera rejected that Auto ISO minimum. Still using its actual range."
+                : "Camera rejected that Auto ISO maximum. Still using its actual range.";
+        }
+        else
+        {
+            sync_auto_iso_limits_from_camera();
+            close_options();
+            v.focus = (int)(row - canon_rows);
+            snprintf(v.note, sizeof(v.note), "Auto ISO %s set to %s using Canon's native range.",
+                     is_min ? "minimum" : "maximum", option->label);
+            v.note_warning = 0;
+            return;
         }
     }
     else if (strcmp(row->id, "sdFrequency") == 0 || strcmp(row->id, "accessMode") == 0)

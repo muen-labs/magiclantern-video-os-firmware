@@ -24,6 +24,8 @@
 #include <menu.h>
 #include <module.h>
 #include <property.h>
+#include <lens.h>
+#include <shoot.h>
 #include "../lvgl_prof.h"
 #include "../canon_menu.h"
 #include "canon_menu_data.h"
@@ -260,13 +262,67 @@ static struct menu_renderer *renderer = NULL;
 static struct menu_view_state view;
 static int gui_stop_menu_calls;
 int video_mode_fps = 24;
+int auto_iso_range = 0x4868;
 int __recording = 0;
 int __recording_custom = 0;
+struct lens_info lens_info =
+{
+    .iso_equiv_raw = 96,
+    .raw_aperture = 64,
+    .raw_shutter = 96,
+    .raw_iso = 96,
+    .raw_aperture_min = 40,
+    .raw_aperture_max = 160,
+    .lens_exists = 1,
+};
+const uint16_t values_iso[] = { 0, 100, 200, 400, 800, 1600, 3200, 6400, 12800 };
+const uint8_t codes_iso[] = { 0, 72, 80, 88, 96, 104, 112, 120, 128 };
+const uint16_t values_shutter[128] = { 0 };
+int get_htp(void) { return 0; }
+int raw2iso(int raw)
+{
+    for (unsigned i = 0; i < sizeof(codes_iso); i++)
+        if (codes_iso[i] == raw) return values_iso[i];
+    return 0;
+}
+int raw2index_iso(int raw)
+{
+    for (unsigned i = 0; i < sizeof(codes_iso); i++)
+        if (codes_iso[i] == raw) return (int)i;
+    return -1;
+}
+int is_native_iso(int iso)
+{
+    return iso == 100 || iso == 200 || iso == 400 || iso == 800 ||
+           iso == 1600 || iso == 3200 || iso == 6400 || iso == 12800;
+}
+int is_round_iso(int iso) { return is_native_iso(iso); }
+int lens_set_rawaperture(int aperture) { lens_info.raw_aperture = (unsigned)aperture; return 1; }
+int lens_set_rawiso(int iso) { lens_info.raw_iso = (unsigned)iso; lens_info.iso_equiv_raw = (unsigned)iso; return 1; }
+int lens_set_rawshutter(int shutter) { lens_info.raw_shutter = (unsigned)shutter; return 1; }
+const char *lens_format_aperture(int raw)
+{
+    static char label[16];
+    snprintf(label, sizeof(label), "f/%.1f", raw / 8.0);
+    return label;
+}
+int is_movie_mode(void) { return 1; }
+int gain_to_ev_scaled(int gain, int frac) { (void)gain; (void)frac; return 80; }
+int get_digic_iso_gain_movie(void) { return 1024; }
+int fps_get_current_x1000(void) { return video_mode_fps * 1000; }
+void msleep(unsigned int ms) { (void)ms; }
 static unsigned char host_video_mode[20] = { 0, 0, 24 };
 void canon_menu_video_mode_update(const void *buf, unsigned len);
 
 int prop_request_change_wait(unsigned property, const void *addr, size_t len, int timeout)
 {
+    if (property == PROP_AUTO_ISO_RANGE && addr != NULL && len == 2)
+    {
+        uint16_t range;
+        memcpy(&range, addr, sizeof(range));
+        auto_iso_range = range;
+        return 1;
+    }
     if (property != PROP_VIDEO_MODE || addr == NULL || len < 3 || len > sizeof(host_video_mode))
         return 0;
     memcpy(host_video_mode, addr, len);
@@ -621,6 +677,7 @@ void select_menu_by_name(char *name, const char *entry_name)
 /* Host-only stand-ins for menu.c's script value API.  They record the real
  * RAW and Overlay settings our Canon UI pushes through the supported API. */
 static int host_real_aspect = -1, host_real_format = -1, host_real_preview = -1, host_real_raw = -1;
+static int host_pre_record = 0;
 static int host_overlay_global_draw = 3, host_overlay_zebras = 0;
 static int host_overlay_zebra_over = 99, host_overlay_zebra_under = 0;
 static int host_overlay_zebra_space = 0, host_overlay_zebra_rec = 0;
@@ -676,6 +733,7 @@ int menu_set_value_from_script(const char *menu, const char *entry, int value)
     if (strcmp(menu, "RAW video") == 0 && strcmp(entry, "Aspect ratio") == 0) host_real_aspect = value;
     else if (strcmp(menu, "RAW video") == 0 && strcmp(entry, "Data format") == 0) host_real_format = value;
     else if (strcmp(menu, "RAW video") == 0 && strcmp(entry, "Preview") == 0) host_real_preview = value;
+    else if (strcmp(menu, "RAW video") == 0 && strcmp(entry, "Pre-record") == 0) host_pre_record = value;
     else if (strcmp(menu, "Movie") == 0 && strcmp(entry, "RAW video") == 0) host_real_raw = value;
     else if (strcmp(menu, "Overlay") == 0 && strcmp(entry, "Global Draw") == 0) host_overlay_global_draw = value;
     else if (strcmp(menu, "Overlay") == 0 && strcmp(entry, "Zebras") == 0) host_overlay_zebras = value;
@@ -725,6 +783,7 @@ int menu_set_str_value_from_script(const char *menu, const char *entry, char *va
 
 int menu_get_value_from_script(const char *menu, const char *entry)
 {
+    if (strcmp(menu, "RAW video") == 0 && strcmp(entry, "Pre-record") == 0) return host_pre_record;
     if (strcmp(menu, "Overlay") == 0 && strcmp(entry, "Global Draw") == 0) return host_overlay_global_draw;
     if (strcmp(menu, "Overlay") == 0 && strcmp(entry, "Zebras") == 0) return host_overlay_zebras;
     if (strcmp(menu, "Overlay") == 0 && strcmp(entry, "Focus Peak") == 0) return host_overlay_focus_peak;
