@@ -1,4 +1,4 @@
-# Video OS for EOS 70D and EOS 6D — independent project
+# Video OS for EOS 70D, EOS 6D and EOS 700D — independent project
 
 > [!IMPORTANT]
 > **NOT ASSOCIATED WITH MAGIC LANTERN.** This is an independent,
@@ -10,9 +10,10 @@
 > manufacturer. Use at your own risk. See [DISCLAIMER.md](DISCLAIMER.md).
 
 This is an independent, work-in-progress fork of the GPL-licensed Magic
-Lantern codebase for the **EOS 70D** (firmware 1.1.2) and **EOS 6D**
-(firmware 1.1.6). It adds a camera-style, seven-tab LVGL settings menu and
-connects the monitoring controls to real Magic Lantern settings.
+Lantern codebase for the **EOS 70D** (firmware 1.1.2), **EOS 6D** (firmware
+1.1.6) and, experimentally, **EOS 700D** (firmware 1.1.5). It adds a
+camera-style, seven-tab LVGL settings menu and connects the controls to real
+Magic Lantern settings.
 
 [![Buy me a coffee — link placeholder](https://img.shields.io/badge/Buy%20me%20a%20coffee-link%20placeholder-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](#support-this-project)
 
@@ -24,6 +25,18 @@ connects the monitoring controls to real Magic Lantern settings.
 > their previews were not usable; the shipped readout is the normal
 > **3:2 Open Gate / 3x3** baseline. Built and LVGL host-tested in both 70D
 > and 6D modes. See [VIDEO-MENU-6D.md](VIDEO-MENU-6D.md).
+
+> **EOS 700D experimental port — 2026-12-22.** The shared LVGL Video OS and
+> native top HUD now build and run on **EOS 700D, firmware 1.1.5**
+> (`700D.115`). This build also has the shared real lens-driven Aperture,
+> camera-driven ISO and automatic shutter-angle fine-tuning controls. The
+> recording tally is implemented in-core and defaults **ON for 700D only**;
+> `Screen → Tally` can disable it. 700D remains experimental: use the normal
+> **3:2 Open Gate / 3×3** MLV baseline only. Crop Mood and 1×3 UHD preview are
+> not part of this release because mode switching was unstable on 700D.
+> For SD overclock, use the stock official-dev `sd_clock.mo` and 160 MHz;
+> the Video OS-tree `sd_clock.mo`/240 MHz combination was not reliable on the
+> test card. See [RELEASE-NOTES-700D-20261222.md](RELEASE-NOTES-700D-20261222.md).
 
 ## Why this project exists
 
@@ -233,51 +246,56 @@ opacity is approximated by a periodic red dither, not real alpha blending.
 
 ## Status
 
-### Working / wired to ML
+### Video OS and native HUD
 
-- Screen overlay and scope settings.
-- Cropmark engine settings and the custom BMP pack.
-- REC/STBY notify setting.
-- Tally toggle writes and saves the native HUD config. The rev2 red frame was
-  camera-confirmed; its top line now sits below the black header and needs a
-  confirmation photo. Rev5 reasserts the frame at the HUD cadence. The rev3
-  all-red header was reverted after instability.
-- Shutter fine-tuning timer trim, with resulting-shutter readout.
-- Premiere-style vectorscope code and its prototype design.
-- Host LVGL menu tests (`modules/lvgl_ui/host_test`), including cropmark
-  picker names and settings writes.
+- **70D.112 and 6D.116:** the shared custom Video OS renders on physical cameras
+  and is the validated target pair. Both use native core rendering; LVGL is
+  used for the settings surface.
+- **700D.115:** experimental but working Video OS port. The custom LVGL menu
+  and native HUD are compiled into the confirmed build (`autoexec.bin`
+  `065d4869…`, module `cb873bbd…`). The same hardware checks are still
+  required before treating it as production-ready.
+- The native top strip is core code in `src/videoos_hud_native.c`: white-only
+  L/R audio meters from live audio levels, STBY/REC and HH:MM:SS, RAW badge,
+  live EFIC temperature and MLV Lite's predicted write rate. The stock
+  coloured ML meter layer is suppressed while the native HUD is active, fixing
+  blue/grey bars and text bleeding through the white meters. This core fix is
+  installed on 70D and 6D and enabled for 700D in the current tree.
+
+### Capture and exposure controls
+
+- The supported readout is **3:2 Open Gate / 3×3 MLV**. Crop Mood is disabled
+  by default; the experimental 1×3 16:9 UHD mode and its ×5 preview are not
+  part of the stable Video OS surface.
+- **Aperture:** editable. Choices come from the attached lens's reported raw
+  aperture range and are written through `lens_set_rawaperture()` with live
+  read-back and rollback on rejection.
+- **ISO:** editable. Choices come from ML's Canon ISO table; D+ raises the
+  minimum to ISO 200 and ML digital ISO gain is shown as equivalent ISO with
+  its gain offset preserved. Writes use `lens_set_rawiso()`.
+- **Shutter angle:** selecting an angle computes the nearest Canon base shutter
+  and automatically sets ML's fine-tuning timer offset. The manual fine-tune
+  stepper remains available as a trim. Precision is approximate (the intended
+  result is close to 180° → 1/48 s at 24p).
+- **Recording tally:** in-core native border. It defaults **ON for 700D** and
+  remains opt-in on 70D/6D; `Screen → Tally` toggles the persisted setting.
+  Camera-confirmed on 70D/6D; 700D hardware confirmation is pending.
+- **SD Frequency / Access Mode:** wired to `sd_clock`. On the 700D test card,
+  160 MHz with the stock official-dev `sd_clock.mo` (`4f036196…`) was verified
+  working; the 240 MHz trial dropped to about 17 MB/s, so 160 MHz is the
+  documented setting. Restart is required after changing SD frequency.
+- Themes, Japanese/English labels, cropmark guides, REC/STBY notification,
+  waveform/vectorscope/histogram controls and the shared Simplified ML menus
+  remain available as described below.
 
 ### Presentation-only / not yet wired
 
-- Exposure, Look, Audio, Media & Playback and Movie Tools rows outside the
-  listed monitoring controls remain prototype/presentation state. Use the
-  stock ML menus for those settings.
-- Data format makes real MLV Lite writes. Frame rate writes the camera's
-  `PROP_VIDEO_MODE` for 24p/30p and is host-tested but awaits camera
-  verification. Aspect ratio is locked read-only to Open Gate 3:2.
+Other prototype rows such as **Expo Lock**, parts of the Audio/Media pages and
+some Movie Tools remain presentation state and must not be relied on as real
+settings. The proven manual path is Canon **M** mode with a fixed numeric ISO,
+Aperture from the live lens list, and a selected Shutter Angle. Use stock ML
+menus for features not listed as wired above.
 
-### Not implemented
-
-- **Native always-on 70D HUD.** The new
-  `src/videoos_hud_native.c` is now linked into the candidate autoexec: a real
-  top strip with continuous white ML VU bars and an orange/red square peak
-  marker, STBY/REC + `HH:MM:SS`, RAW, live EFIC Celsius, and MLV Lite's
-  predicted write rate with its green/amber fit colour. The stock bottom bar
-  remains; the touch gear and bottom strip are still outstanding. See
-  [LIVEVIEW-HUD-70D.md](LIVEVIEW-HUD-70D.md).
-- **Customize Menus stays in the LVGL renderer.** Prefs → Customize Menus uses
-  the same dark menu with green `My Menu` and red `Hidden` tags instead of
-  dropping to the old ML/orange renderer. The card carries only the current
-  `sd_clock.mo` overclock module (old `sd_uhs.mo` removed). The Video OS
-  Media page's SD Frequency and Access Mode rows write the real module
-  settings; restart the camera to apply them. The stock `sd_clock` menu shows
-  the frequency applied at boot, restart-pending state, or safe mode.
-- **Localization:** English and 日本語 switch at runtime on the camera-style
-  menu. All 73 labels, 73 help lines and 7 tab titles currently have Japanese
-  entries; numeric options and proper names stay as-is. The HUD status tokens
-  are language-independent symbols/abbreviations.
-- External-monitor/HDMI cropmark geometry has not been validated.
-- No ready-to-flash installer or release archive is attached to this repo.
 
 ## Known bugs
 
@@ -325,8 +343,10 @@ cropmarks as experimental until this is fixed.
 - `crop.enable=1` and Global Draw must be on for cropmarks to draw.
 - A half-shutter temporarily clears overlays by design; distinguish that
   from the current "half-press makes it appear" bug.
-- Only the 70D.112 target has been built and camera-tested; do not use this
-  tree for another camera model without a separate build and validation.
+- 70D.112 and 6D.116 are camera-validated targets. The 700D.115 port is
+  experimental and the new exposure editors/tally still need dedicated
+  700D hardware verification. Do not install one camera's `autoexec.bin` or
+  symbol file on another model.
 - The working tree includes development-only experiments and stock modules;
   they are not all part of the Video OS menu.
 
@@ -356,10 +376,12 @@ The last host run passed (`PASS`) with no unhandled l8 pixels or unused draws.
 That does not cover the LiveView refresh bug above — that requires camera
 testing.
 
-On a prepared 70D card the relevant pieces are `autoexec.bin`,
-`ML/modules/lvgl_ui.mo`, `ML/modules/70D_112.sym` and the five
-`ML/cropmks/*.bmp` files. The card used for the pause test has
-`crop.enable=1`, `crop.movieonly=1`, `crop.index=0` (Academy).
+On a prepared card use the matching core and symbol pair:
+`autoexec.bin`, `ML/modules/lvgl_ui.mo` (`cb873bbd…` in the current tree), and
+`ML/modules/70D_112.sym`, `ML/modules/6D_116.sym` or `ML/modules/700D_115.sym`
+for 70D, 6D or 700D respectively. Keep `crop_rec` disabled for this baseline.
+The 70D pause-test card had `crop.enable=1`, `crop.movieonly=1`, `crop.index=0`
+(Academy).
 
 ## Support this project
 
