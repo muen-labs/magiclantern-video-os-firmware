@@ -186,8 +186,11 @@ The card `mlv_play.cfg` has `play.engine=0`, `play.hw_resize=0`,
 On the 70D the user reported the pass-2 trial **"very smooth now — a little
 sped up looking but smooth"**. The sped-up look is all-frames mode
 (`play.exact_fps=0`): frames are shown as fast as the CPU can produce them.
-Set `play.exact_fps=1` to pace playback to the clip's recorded fps (frames
-are skipped to keep real time).
+`play.exact_fps=1` paces playback to the clip's recorded fps (skipping
+frames when behind). The user tested it and said **"0 flag was better"**;
+the diagnostic log also showed an exact1 run at 8.2 fps versus 10.5 fps
+with exact0 in the comparable run. The 70D card was restored to
+`play.exact_fps=0`.
 
 The same clean/diagnostic modules and flags were prepared for the 6D in
 `deliverables/video-os-6d-mlv-play2-opt2-20261222/` (imports checked against
@@ -195,4 +198,7 @@ The same clean/diagnostic modules and flags were prepared for the 6D in
 `silent.mo`). When the card was inserted for installation it reported
 `Magic Lantern 2026-12-22.700D.115` with `700D_115.sym` (and the original
 48,120-byte `mlv_play.mo`), so it was a 700D card and was left untouched.
-The 6D camera test is pending insertion of the 6D card.
+The actual 6D card was then verified (`Magic Lantern 2026-12-21.6D.116`,
+`6D_116.sym` matching the r8 build) and given the same diagnostic module
+and trial config (`fast_color=1`, `async=1`, `engine=0`, `hw_resize=0`);
+its trial was ejected after installation. The 6D camera test is pending.
