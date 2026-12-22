@@ -235,8 +235,8 @@ const canon_row_t canon_rows[CANON_ROW_COUNT] = {
 
     { "whiteBalance", "White Balance", "Video white balance - Auto, Kelvin or Canon preset.", 0, 0, 7, 0xffff, 1 },
     { "iso", "ISO", "Live ISO choices from ML's Canon ISO table, adjusted for D+ (ISO 200 minimum) and ML digital ISO gain when active.", 1, 0, 0, 0xffff, 1 },
-    { "shutter", "Shutter", "Shutter angle; 180° is the normal movie starting point.", 2, 16, 5, 0xffff, 1 },
-    { "shutterFineTune", "Shutter fine-tuning", "Left/Right trims shutter timing. Value is the resulting shutter speed. At 24p, nudge 1/50 toward 1/48.", 18, 0, 0, 0xffff, 4 },
+    { "shutter", "Shutter", "Shutter angle. Video OS picks the nearest camera shutter and calculates ML fine-tuning for the active frame rate; 180° is the normal movie starting point.", 2, 16, 5, 0xffff, 1 },
+    { "shutterFineTune", "Shutter fine-tuning", "Automatically calculated when a shutter angle is selected. Left/Right can still trim it manually; value is the resulting shutter speed.", 18, 0, 0, 0xffff, 4 },
     { "aperture", "Aperture", "Lens aperture. Choices come from the attached lens's reported range and are applied through Canon's aperture control.", 3, 0, 0, 0xffff, 1 },
     { "expoLock", "Expo. Lock", "Lock the exposure relationship in manual mode.", 4, 0, 0, 0xffff, 0 },
     { "expoPresets", "Expo. Presets", "Toggle between two exposure presets: ISO, shutter, aperture, Kelvin.", 5, 28, 3, 0xffff, 1 },

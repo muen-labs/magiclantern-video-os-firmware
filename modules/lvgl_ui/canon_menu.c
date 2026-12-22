@@ -36,6 +36,7 @@ extern int is_camera(const char *model, const char *version);
 extern int get_current_shutter_reciprocal_x1000(void);
 extern int get_shutter_speed_us_from_timer(int timer);
 extern int shutter_finetune_get_adjusted_timer(void);
+extern int fps_get_current_x1000(void);
 extern int __recording;
 extern int __recording_custom;
 
@@ -423,6 +424,76 @@ static void sync_iso_value_from_camera(void)
     else
         snprintf(iso_display, sizeof(iso_display), "%d", raw2iso(lens_info.iso_equiv_raw));
     values[iid] = iso_display;
+}
+
+static int shutter_us_for_raw(int raw)
+{
+    if (raw >= 70 && raw - 15 < (int)COUNT(values_shutter))
+    {
+        int reciprocal = values_shutter[raw - 15];
+        return reciprocal ? 1000000 / reciprocal : 0;
+    }
+    if (raw >= 15 && raw < 70 && raw - 15 < (int)COUNT(values_shutter))
+        return values_shutter[raw - 15] * 100000;
+    return 0;
+}
+
+/* Choose the camera's nearest available base shutter for an angle, then use
+ * ML's shutter fine-tuning register to remove most of the remaining error.
+ * Fine-tuning is in sensor timer ticks, so convert through the live timer
+ * rather than assuming a fixed microsecond step. */
+static int apply_shutter_angle(int angle_hundredths)
+{
+    int fps_x1000 = fps_get_current_x1000();
+    if (angle_hundredths <= 0 || fps_x1000 <= 0) return 0;
+    if (__recording || __recording_custom) return 0;
+
+    int64_t target_us = ((int64_t)angle_hundredths * 1000000000LL)
+        / ((int64_t)36000 * fps_x1000);
+
+    /* A movie shutter is always in the reciprocal range (raw >= 70).
+     * Only Canon's accepted half/third-stop raw codes are candidates. */
+    int best_raw = -1;
+    int best_err = 0x7fffffff;
+    for (int raw = 70; raw <= 160; raw++)
+    {
+        int r = raw & 7;
+        if (r != 0 && r != 3 && r != 4 && r != 5) continue;
+        int us = shutter_us_for_raw(raw);
+        if (!us) continue;
+        int64_t err64 = (int64_t)us - target_us;
+        int err = err64 < 0 ? -(int)err64 : (int)err64;
+        if (err < best_err) { best_err = err; best_raw = raw; }
+    }
+    if (best_raw < 0 || !lens_set_rawshutter(best_raw)) return 0;
+
+    /* Read the base timer after the property change, with any previous
+     * fractional trim removed.  get_adjusted_timer() is in same units as
+     * ML's shutter.finetune setting. */
+    if (menu_set_value_from_script("Image Fine-tuning", "Shutter fine-tuning", 0) != 1)
+        return 0;
+    shutter_fine_offset = 0;
+    msleep(50);
+    int base_timer = shutter_finetune_get_adjusted_timer();
+    int base_us = get_shutter_speed_us_from_timer(base_timer);
+    if (base_timer <= 0 || base_us <= 0) return 0;
+
+    int64_t timer64 = ((int64_t)target_us * base_timer + base_us / 2) / base_us;
+    int timer = (int)timer64;
+    int offset = timer - base_timer;
+    if (offset > 500) offset = 500;
+    if (offset < -500) offset = -500;
+
+    if (menu_set_value_from_script("Image Fine-tuning", "Shutter fine-tuning", offset) != 1)
+        return 0;
+    shutter_fine_offset = offset;
+    int sid = find_value_id("shutterFineTune");
+    if (sid >= 0)
+    {
+        snprintf(shutterbuf, sizeof(shutterbuf), "%d", offset);
+        values[sid] = shutterbuf;
+    }
+    return 1;
 }
 
 /* Build from ML's actual Canon ISO table, not the old Video OS preset list.
@@ -1013,6 +1084,23 @@ static void apply_option(const canon_option_t *option)
             close_options();
             v.focus = (int)(row - canon_rows);
             snprintf(v.note, sizeof(v.note), "ISO set to %s.", values[row->value_id]);
+            v.note_warning = 0;
+            return;
+        }
+    }
+    else if (strcmp(row->id, "shutter") == 0)
+    {
+        if (!apply_shutter_angle(parse_hundredths(option->label)))
+        {
+            values[row->value_id] = previous_value;
+            apply_warning = "Could not set shutter angle. Stop recording and try again.";
+        }
+        else
+        {
+            close_options();
+            v.focus = (int)(row - canon_rows);
+            snprintf(v.note, sizeof(v.note), "Shutter %s set; fine-tuning %s%d calculated automatically.",
+                     option->label, shutter_fine_offset >= 0 ? "+" : "", shutter_fine_offset);
             v.note_warning = 0;
             return;
         }
