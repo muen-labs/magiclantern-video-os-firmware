@@ -255,12 +255,12 @@ static int home_active = 0;
 #define QUICK_MODAL_TILE  80
 #define QUICK_MODAL_GAP   44
 #define QUICK_MODAL_X     196
-#define QUICK_MODAL_Y     118
-#define QUICK_ACTION_W        164
-#define QUICK_ACTION_H        48
-#define QUICK_ACTION_GAP      18
+#define QUICK_MODAL_Y     104
+#define QUICK_ACTION_W        80
+#define QUICK_ACTION_H        80
+#define QUICK_ACTION_GAP      44
 #define QUICK_ACTION_X        ((720 - (QUICK_ACTION_COUNT * QUICK_ACTION_W + (QUICK_ACTION_COUNT - 1) * QUICK_ACTION_GAP)) / 2)
-#define QUICK_ACTION_Y        376
+#define QUICK_ACTION_Y        350
 
 struct quick_item
 {
@@ -2158,10 +2158,13 @@ void canon_menu_build(lv_obj_t *screen)
         int bx = QUICK_ACTION_X + j * (QUICK_ACTION_W + QUICK_ACTION_GAP);
         v.quick_action[j] = make_box(v.quick, C_ROW, bx, QUICK_ACTION_Y,
                                      QUICK_ACTION_W, QUICK_ACTION_H);
-        lv_obj_set_style_radius(v.quick_action[j], 8, LV_PART_MAIN);
+        lv_obj_set_style_radius(v.quick_action[j], 14, LV_PART_MAIN);
         lv_obj_set_style_border_width(v.quick_action[j], 2, LV_PART_MAIN);
         lv_obj_set_style_border_color(v.quick_action[j], canon_colour(C_BORDER), LV_PART_MAIN);
-        v.quick_action_label[j] = make_label(v.quick_action[j], &ml_font_sans_20, C_TEXT,
+        /* Video OS icon+text uses the smaller label so both fit in its 80px
+         * square.  The icon-only buttons use the larger glyph size. */
+        const lv_font_t *label_font = j == 0 ? &ml_font_sans_14 : &ml_font_sans_24;
+        v.quick_action_label[j] = make_label(v.quick_action[j], label_font, C_TEXT,
                                              action_labels[j], 0, 0, 0);
         lv_obj_center(v.quick_action_label[j]);
     }
