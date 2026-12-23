@@ -38,7 +38,19 @@ In Movie LiveView:
 The quick landing has six overlay toggles plus **Video OS**, **Settings** and
 **X** (close). The 700D and 70D support touch; the 6D uses the D-pad.
 
+## Screenshots
+
 ![Quick landing](docs/images/quick-landing.png)
+
+*Quick landing.*
+
+![Video OS Recording / Media Setup screen](docs/images/open-gate-focus.png)
+
+*Video OS with the blue selection accent.*
+
+![LVGL settings menu](docs/images/simplified-movie-tab.png)
+
+*ML settings rendered in LVGL.*
 
 ## Features
 
