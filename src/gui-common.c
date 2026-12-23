@@ -11,6 +11,7 @@
 #include <lens.h>
 #include <config.h>
 #include <lvinfo.h>
+#include "stock_tune.h"
 #include "videoos_hud.h"
 
 #if defined(FEATURE_AF_PATTERNS)
@@ -525,6 +526,8 @@ int handle_common_events_by_feature(struct event * event)
 
     /* convert Q replacement events into BGMT_Q */
     if (handle_Q_button_equiv(event) == 0) return 0;
+
+    if (stock_tune_handle_event(event) == 0) return 0;
 
 #ifdef FEATURE_VIDEOOS_HUD
     if (videoos_hud_handle_event(event) == 0) return 0;

@@ -41,6 +41,7 @@ SYMBOLS = [
     0x25CF,  # circle     SYM_FILLCIRCLE
     0xF04B,  # LV_SYMBOL_PLAY     SYM_PLAYICON
     0xF054,  # LV_SYMBOL_RIGHT    menu submenu arrow
+    0xF013,  # LV_SYMBOL_SETTINGS gear (VideoOS close icon)
     0xF071,  # LV_SYMBOL_WARNING  SYM_WARNING
     0xF03D,  # FontAwesome video-camera: Exposure tab
     0xF008,  # FontAwesome film: Recording tab

@@ -376,6 +376,7 @@ ML_SRC_OBJS_00 = \
     lvinfo.o \
     videoos_hud.o \
     videoos_hud_native.o \
+    stock_tune.o \
     builtin-enforcing.o \
     powersave.o \
     ml-cbr.o \

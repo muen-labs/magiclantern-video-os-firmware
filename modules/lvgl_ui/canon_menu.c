@@ -48,6 +48,7 @@ LV_FONT_DECLARE(ml_font_sans_20)
 LV_FONT_DECLARE(ml_font_sans_22)
 LV_FONT_DECLARE(ml_font_sans_24)
 LV_FONT_DECLARE(ml_font_sans_28)
+LV_FONT_DECLARE(ml_font_sans_32)
 
 #define C_SCREEN      0x0c0d0e
 #define C_TOPBAR      0x121212
@@ -67,7 +68,7 @@ LV_FONT_DECLARE(ml_font_sans_28)
 #define C_OPTION      0x131517
 #define C_OPTION_ON   0x24272a
 #define C_TRACK_OFF   0x222426
-#define C_SWITCH_OFF  0x3b3f42
+#define C_SWITCH_OFF  0x404040  /* neutral gray in RGB444 (0x3b3f42 quantised teal) */
 
 /* FontAwesome angle-right (LV_SYMBOL_RIGHT, U+F054), a plain right chevron. */
 #define CHEVRON_RIGHT "\xEF\x81\x94"
@@ -662,6 +663,8 @@ static void sync_overlay_values_from_camera(void)
     if (n >= 0 && n <= 3) overlay_set_value("sdFrequency", sd_frequency_text[n]);
     n = get_config_var("sd.sd_access_mode");
     if (n == 0 || n == 1) overlay_set_value("accessMode", n ? "SDR104" : "SDR50");
+    n = get_config_var("videoos.tally.enabled");
+    if (n == 0 || n == 1) overlay_set_value("tally", n ? "ON" : "OFF");
 }
 
 static int row_visible(int row_index)
@@ -1345,8 +1348,9 @@ void canon_menu_build(lv_obj_t *screen)
     lv_obj_set_style_text_align(v.title, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
 
     /* The X is a real D-pad target: focus turns the tile orange, SET closes. */
-    v.close_box = make_box(v.root, C_TOPBAR, 668, 6, 44, 40);
-    v.close_glyph = make_label(v.close_box, &ml_font_sans_28, 0xd0d0d0, "\xC3\x97", 8, 5, 28);
+    v.close_box = make_box(v.root, C_TOPBAR, 660, 2, 52, 48);
+    v.close_glyph = make_label(v.close_box, &ml_font_sans_32, 0xd0d0d0, LV_SYMBOL_SETTINGS, 0, 0, 0);
+    lv_obj_center(v.close_glyph);
     lv_obj_set_style_text_align(v.close_glyph, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
 
     for (int i = 0; i < CANON_ROW_SLOTS; i++)
@@ -1495,6 +1499,16 @@ const char *canon_menu_resolution_readout(void)
     return resbuf;
 }
 
+void canon_menu_show_ml_settings(void)
+{
+    if (!v.built) return;
+    close_options();
+    home_active = 0;
+    select_menu_by_name("Expo", NULL);
+    v.note[0] = 0;
+    v.note_warning = 0;
+}
+
 int canon_menu_key(enum menu_renderer_key key)
 {
     if (!v.built) return 0;
@@ -1512,7 +1526,7 @@ int canon_menu_key(enum menu_renderer_key key)
         if (key == MENU_RENDERER_KEY_SET)
         {
             v.close_focus = 0;
-            gui_stop_menu();
+            canon_menu_show_ml_settings();
         }
         else if (key == MENU_RENDERER_KEY_DOWN || key == MENU_RENDERER_KEY_LEFT ||
                  key == MENU_RENDERER_KEY_BACK)
@@ -1682,6 +1696,23 @@ int canon_menu_key(enum menu_renderer_key key)
                     {
                         snprintf(v.note, sizeof(v.note), "%s", "Could not change RAW video on the camera.");
                         v.note_warning = 1;
+                    }
+                }
+                else if (strcmp(row->id, "tally") == 0)
+                {
+                    int on = !was_on;
+                    if (!set_config_var("videoos.tally.enabled", on ? 1 : 0))
+                    {
+                        values[row->value_id] = was_on ? "ON" : "OFF";
+                        snprintf(v.note, sizeof(v.note), "%s", "Could not save Tally.");
+                        v.note_warning = 1;
+                    }
+                    else
+                    {
+                        config_save();
+                        snprintf(v.note, sizeof(v.note), "%s",
+                                 "Saved. Tally appears only while recording.");
+                        v.note_warning = 0;
                     }
                 }
                 else

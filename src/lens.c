@@ -25,6 +25,7 @@
 #include "dryos.h"
 #include "lens.h"
 #include "videoos_hud.h"
+#include "stock_tune.h"
 #include "videoos_hud_native.h"
 #include "property.h"
 #include "bmp.h"
@@ -231,7 +232,11 @@ update_lens_display(int top, int bottom)
     if (bottom && videoos_hud_redraw())
         return;
 #endif
-    if (bottom) draw_ml_bottombar();
+    if (bottom)
+    {
+        draw_ml_bottombar();
+        stock_tune_redraw();
+    }
     //~ lvinfo_display(top, bottom);
     //~ info_print_screen();
 }

@@ -16,6 +16,7 @@ int canon_menu_is_active(const struct menu_view_state *state);
 void canon_menu_enter_home(void);
 void canon_menu_set_visible(int visible);
 void canon_menu_close(void);
+void canon_menu_show_ml_settings(void);
 void canon_menu_redraw(const struct menu_view_state *state);
 int canon_menu_key(enum menu_renderer_key key);
 

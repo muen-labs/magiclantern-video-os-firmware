@@ -302,6 +302,32 @@ const canon_row_t canon_rows[CANON_ROW_COUNT] = {
     { "cropBitmap", "Marker", "Choose one of our five Video OS cropmark guides: Academy, Cinemascope, Square, Vertical or Widescreen.", 77, 219, 5, 76, 1 },
     { "cropPhoto", "Show in photo mode", "Show cropmarks outside movie mode. ON displays them in still photo mode.", 78, 0, 0, 76, 0 },
     { "cropPlay", "Show in PLAY mode", "Also show cropmarks while playing back images.", 79, 0, 0, 76, 0 },
+    { "tally", "Tally", "Show a red frame around LiveView while recording.", 81, 0, 0, 0xffff, 0 },
+    { "globalDraw", "Global Draw", "Master ML overlay switch. OFF hides all ML graphics.", 48, 179, 4, 0xffff, 1 },
+    { "cropMarks", "Cropmarks", "Show a stock bitmap from ML/CROPMKS. Never recorded.", 76, 0, 0, 0xffff, 0 },
+    { "cropBitmap", "Marker", "Choose one of our five Video OS cropmark guides: Academy, Cinemascope, Square, Vertical or Widescreen.", 77, 219, 5, 76, 1 },
+    { "cropPhoto", "Show in photo mode", "Show cropmarks outside movie mode. ON displays them in still photo mode.", 78, 0, 0, 76, 0 },
+    { "cropPlay", "Show in PLAY mode", "Also show cropmarks while playing back images.", 79, 0, 0, 76, 0 },
+    { "levelIndicator", "Level Indicator", "Electronic horizon in LiveView.", 53, 0, 0, 0xffff, 0 },
+    { "focusPeak", "Focus peaking", "Highlight in-focus edges.", 50, 0, 0, 0xffff, 0 },
+    { "focusPeakThreshold", "Peaking threshold", "Focus peaking threshold; higher shows only stronger focus edges.", 64, 199, 5, 50, 1 },
+    { "magicZoom", "Magic Zoom", "Magnified focus inset drawn from the video stream.", 51, 0, 0, 0xffff, 0 },
+    { "ghostImage", "Ghost image", "Blend a previous frame over LiveView for framing.", 52, 0, 0, 0xffff, 0 },
+    { "zebras", "Zebras", "Stripe overexposed and underexposed areas.", 49, 0, 0, 0xffff, 0 },
+    { "zebraOver", "Zebra overexposure", "Zebra overexposure threshold.", 60, 183, 6, 49, 1 },
+    { "zebraUnder", "Zebra underexposure", "Zebra underexposure threshold.", 61, 189, 5, 49, 1 },
+    { "zebraColorSpace", "Zebra Color Space", "Luma stripes or channel-aware RGB stripes.", 62, 194, 3, 49, 1 },
+    { "zebraWhenRecording", "When recording", "Hide or show zebras while recording.", 63, 197, 2, 49, 1 },
+    { "falseColor", "False color", "Exposure map with false colours.", 54, 0, 0, 0xffff, 0 },
+    { "spotmeter", "Spotmeter", "Meter a small spot against middle grey.", 58, 0, 0, 0xffff, 0 },
+    { "histogram", "Histogram", "Brightness distribution of the image.", 55, 0, 0, 0xffff, 0 },
+    { "histogramType", "Histogram type", "YUV-based or RAW-based histogram.", 66, 207, 4, 55, 1 },
+    { "waveform", "Waveform", "Overall brightness waveform (video monitoring).", 56, 0, 0, 0xffff, 0 },
+    { "waveformSize", "Waveform size", "Waveform overlay size.", 65, 204, 3, 56, 1 },
+    { "vectorscope", "Vectorscope", "Chroma and saturation scope.", 57, 0, 0, 0xffff, 0 },
+    { "tally", "Tally", "Show a red frame around LiveView while recording.", 81, 0, 0, 0xffff, 0 },
+    { "recNotify", "REC/STBY notify", "Recording-state notification: Red Crossout warns in standby; REC/STBY is a small text indicator.", 40, 157, 3, 0xffff, 1 },
+    { "timeIndicator", "Time Indicator", "Recording time readout on screen.", 44, 163, 4, 0xffff, 1 },
 };
 
 const canon_page_t canon_pages[CANON_PAGE_COUNT] = {
@@ -314,11 +340,16 @@ const canon_page_t canon_pages[CANON_PAGE_COUNT] = {
     { "", 26, 6 },
     { "", 32, 6 },
     { "", 38, 3 },
-    { "", 69, 4 },
+    { "", 69, 5 },
     { "", 41, 11 },
     { "", 52, 7 },
     { "", 59, 3 },
-    { "", 62, 11 },
+    { "", 62, 12 },
+    { "", 74, 6 },
+    { "", 80, 4 },
+    { "", 84, 7 },
+    { "", 91, 5 },
+    { "", 96, 3 },
 };
 
 const canon_tab_t canon_tabs[CANON_TAB_COUNT] = {
@@ -326,7 +357,7 @@ const canon_tab_t canon_tabs[CANON_TAB_COUNT] = {
     { "Look", 3, 1 },
     { "Recording / Media Setup", 4, 4 },
     { "Audio", 8, 1 },
-    { "Screen", 9, 3 },
+    { "Screen", 14, 5 },
     { "Media & Playback", 12, 1 },
     { "My Menu", 13, 1 },
 };
@@ -413,4 +444,5 @@ const char *const canon_value_initial[CANON_VALUE_COUNT] = {
     "ON",
     "OFF",
     "",
+    "OFF"
 };
