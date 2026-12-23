@@ -12,6 +12,7 @@
 #include <config.h>
 #include <lvinfo.h>
 #include "videoos_hud.h"
+#include "videoos_hud_native.h"
 
 #if defined(FEATURE_AF_PATTERNS)
 #include <af_patterns.h>
@@ -525,6 +526,10 @@ int handle_common_events_by_feature(struct event * event)
 
     /* convert Q replacement events into BGMT_Q */
     if (handle_Q_button_equiv(event) == 0) return 0;
+
+#ifdef FEATURE_VIDEOOS_HUD_NATIVE
+    if (videoos_hud_native_handle_event(event) == 0) return 0;
+#endif
 
 #ifdef FEATURE_VIDEOOS_HUD
     if (videoos_hud_handle_event(event) == 0) return 0;
