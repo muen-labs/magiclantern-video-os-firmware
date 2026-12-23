@@ -2174,14 +2174,14 @@ int main(int argc, char **argv)
         failures++;
     }
     frame(dir, "60_shared_quick_landing", 1, 0);
-    if (!renderer->touch(178, 398) || canon_menu_quick_modal_active() ||
+    if (!renderer->touch(250, 398) || canon_menu_quick_modal_active() ||
         !canon_menu_is_active(&view))
     {
         printf("FAIL: Video OS landing action\n");
         failures++;
     }
     canon_menu_show_quick_modal();
-    if (!renderer->touch(360, 398) || canon_menu_quick_modal_active() ||
+    if (!renderer->touch(450, 398) || canon_menu_quick_modal_active() ||
         canon_menu_is_active(&view))
     {
         printf("FAIL: Settings landing action\n");
@@ -2200,8 +2200,9 @@ int main(int argc, char **argv)
         printf("FAIL: D-pad toggle route\n");
         failures++;
     }
-    /* After focus 1: down -> 4, down -> 7 (Settings), SET. */
+    /* After focus 1: down -> 4, right -> 5, down -> 7 (Settings), SET. */
     if (!renderer->key(MENU_RENDERER_KEY_DOWN) ||
+        !renderer->key(MENU_RENDERER_KEY_RIGHT) ||
         !renderer->key(MENU_RENDERER_KEY_DOWN) ||
         !renderer->key(MENU_RENDERER_KEY_SET) ||
         canon_menu_quick_modal_active() || canon_menu_is_active(&view))
@@ -2222,21 +2223,6 @@ int main(int argc, char **argv)
         failures++;
     }
 
-    /* Bottom-left Video OS is focus 6; right twice reaches 8 = Back. */
-    renderer->open();
-    set_view(m_movie, NULL, 0);
-    canon_menu_show_quick_modal();
-    int stops = gui_stop_menu_calls;
-    if (!renderer->key(MENU_RENDERER_KEY_DOWN) ||
-        !renderer->key(MENU_RENDERER_KEY_DOWN) ||
-        !renderer->key(MENU_RENDERER_KEY_RIGHT) ||
-        !renderer->key(MENU_RENDERER_KEY_RIGHT) ||
-        !renderer->key(MENU_RENDERER_KEY_SET) ||
-        canon_menu_quick_modal_active() || gui_stop_menu_calls != stops + 1)
-    {
-        printf("FAIL: D-pad Back route\n");
-        failures++;
-    }
     renderer->close();
 
     host_module_info.deinit();
