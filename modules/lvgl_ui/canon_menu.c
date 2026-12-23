@@ -1872,8 +1872,7 @@ static void quick_modal_update(void)
         set_text_colour(v.quick_action_label[j],
                         focused ? C_TEXT_ACTIVE : C_TEXT);
         if (primary)
-            set_text_colour(v.quick_action_icon,
-                            focused ? C_TEXT_ACTIVE : video_theme_accent());
+            set_text_colour(v.quick_action_icon, C_TEXT_ACTIVE);
     }
 }
 
@@ -2187,7 +2186,7 @@ void canon_menu_build(lv_obj_t *screen)
             int gap = 5;
             int start_x = (bw - (icon_size.x + gap + text_size.x)) / 2;
             v.quick_action_icon = make_label(v.quick_action[0], font,
-                                             video_theme_accent(), "\xEF\x80\xBD",
+                                             C_TEXT_ACTIVE, "\xEF\x80\xBD",
                                              0, 0, 0);
             lv_obj_align(v.quick_action_icon, LV_ALIGN_LEFT_MID, start_x, 0);
             v.quick_action_label[j] = make_label(v.quick_action[0], font, C_TEXT,
