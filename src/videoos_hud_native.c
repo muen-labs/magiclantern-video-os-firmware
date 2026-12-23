@@ -215,6 +215,16 @@ void videoos_hud_native_redraw_rail(void)
 
 int videoos_hud_native_handle_event(struct event *event)
 {
+    /* 700D has a free SET button in Movie LiveView.  Use it for the quick
+     * landing; Trash deliberately falls through to the normal Video OS home. */
+    if (!IS_FAKE(event) && event->param == BGMT_PRESS_SET && vo70_active())
+    {
+        set_config_var("videoos.quick_modal.request", 1);
+        gui_open_menu();
+        lens_display_set_dirty();
+        return 0;
+    }
+
     if (!vo70_rail_active())
     {
         vo70_rail_reset_touch();

@@ -6686,10 +6686,9 @@ int handle_ml_menu_erase(struct event *event)
 
         if (gui_state == GUISTATE_IDLE || (gui_menu_shown() && !beta_should_warn()))
         {
-#if defined(FEATURE_VIDEOOS_HUD_NATIVE)
-            /* Trash becomes the landing shortcut from Movie LiveView.
-             * The next lvgl_ui_open() consumes this request after its first
-             * build and shows the quick landing instead of the home page. */
+#if defined(FEATURE_VIDEOOS_HUD_NATIVE) && !defined(CONFIG_700D)
+            /* 70D/6D: Trash is the landing shortcut from Movie LiveView.
+             * 700D uses SET instead; its Trash opens the normal Video OS home. */
             if (!gui_menu_shown() && lv && is_movie_mode())
                 set_config_var("videoos.quick_modal.request", 1);
 #endif
