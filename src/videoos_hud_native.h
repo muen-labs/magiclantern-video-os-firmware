@@ -15,9 +15,7 @@ void videoos_hud_native_write_speed_update(int speed_x100, int fits);
 /* Called from audio_common_task at the stock 50 ms meter cadence. */
 void videoos_hud_native_audio_tick(void);
 
-/* 700D-only feed point: rail redraw after the stock bottom bar and touch
- * interception before ML's normal touch-to-Q fallback. */
-void videoos_hud_native_redraw_rail(void);
+/* 700D-only event feed: SET opens the quick landing in Movie LiveView. */
 int videoos_hud_native_handle_event(struct event *event);
 
 #endif

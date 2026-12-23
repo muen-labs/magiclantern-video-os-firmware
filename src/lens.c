@@ -232,9 +232,6 @@ update_lens_display(int top, int bottom)
         return;
 #endif
     if (bottom) draw_ml_bottombar();
-#ifdef FEATURE_VIDEOOS_HUD_NATIVE
-    if (bottom) videoos_hud_native_redraw_rail();
-#endif
     //~ lvinfo_display(top, bottom);
     //~ info_print_screen();
 }

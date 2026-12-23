@@ -84,137 +84,9 @@ int videoos_hud_native_is_active(void)
     return vo70_active();
 }
 
-#if defined(CONFIG_700D)
-/* 700D icon rail, visually matching the EOS M HUD: three 58px circles at the
- * right edge.  Q opens Canon Q, layout-grid opens the LVGL quick landing and
- * settings opens the Video OS menu.  Kept in the core autoexec so it does
- * not depend on a loadable HUD module. */
-#define VON_RAIL_W 58
-#define VON_RAIL_X 646
-#define VON_RAIL_HIT_PAD 8
-#define VON_RAIL_Q_Y 116
-#define VON_RAIL_GRID_Y 202
-#define VON_RAIL_SETTINGS_Y 288
-
-static int vo70_rail_drawn;
-static int vo70_rail_touch_active;
-static int vo70_rail_touch_consumed;
-static uint32_t vo70_rail_touch_at_ms;
-
-static int vo70_rail_sqrt(int v)
-{
-    int r = 0;
-    while ((r + 1) * (r + 1) <= v) r++;
-    return r;
-}
-
-static void vo70_rail_circle(int colour, int x, int y, int d)
-{
-    int d2 = d * d;
-    for (int row = 0; row < d; row++)
-    {
-        int dy = 2 * row + 1 - d;
-        int dx = vo70_rail_sqrt(d2 - dy * dy);
-        int left = (d - dx) / 2;
-        int right = (d + dx - 1) / 2;
-        if (right >= left)
-            bmp_fill(colour, x + left, y + row, right - left + 1, 1);
-    }
-}
-
-static void vo70_rail_draw_q(int x, int y)
-{
-    vo70_rail_circle(COLOR_TRANSPARENT_BLACK, x, y, VON_RAIL_W);
-    uint32_t font = FONT(FONT_LARGE, COLOR_WHITE, COLOR_BLACK);
-    int tw = bmp_string_width(font, "Q");
-    int th = fontspec_font(font)->height;
-    bmp_printf(font, x + (VON_RAIL_W - tw) / 2,
-               y + (VON_RAIL_W - th) / 2, "Q");
-}
-
-static void vo70_rail_draw_grid(int x, int y)
-{
-    int ox = x + 15;
-    int oy = y + 15;
-    for (int row = 0; row < 2; row++)
-        for (int col = 0; col < 2; col++)
-            bmp_draw_rect_chamfer(COLOR_WHITE, ox + col * 15,
-                                  oy + row * 15, 12, 12, 3, 1);
-}
-
-static void vo70_rail_draw_settings(int x, int y)
-{
-    int ox = x + 14;
-    int oy = y + 14;
-    draw_line(ox + 12, oy + 8,  ox + 29, oy + 8,  COLOR_WHITE);
-    draw_line(ox + 12, oy + 9,  ox + 29, oy + 9,  COLOR_WHITE);
-    draw_circle(ox + 7, oy + 8, 5, COLOR_WHITE);
-    draw_circle(ox + 7, oy + 8, 4, COLOR_WHITE);
-    draw_line(ox + 1, oy + 21, ox + 16, oy + 21, COLOR_WHITE);
-    draw_line(ox + 1, oy + 22, ox + 16, oy + 22, COLOR_WHITE);
-    draw_circle(ox + 22, oy + 21, 5, COLOR_WHITE);
-    draw_circle(ox + 22, oy + 21, 4, COLOR_WHITE);
-}
-
-static int vo70_rail_active(void)
-{
-    return vo70_active() && !RECORDING;
-}
-
-static int vo70_rail_hit(int px, int py, int y)
-{
-    return px >= VON_RAIL_X - VON_RAIL_HIT_PAD &&
-           px < VON_RAIL_X + VON_RAIL_W + VON_RAIL_HIT_PAD &&
-           py >= y - VON_RAIL_HIT_PAD &&
-           py < y + VON_RAIL_W + VON_RAIL_HIT_PAD;
-}
-
-static void vo70_rail_clear(void)
-{
-    if (vo70_rail_drawn)
-    {
-        bmp_fill(COLOR_EMPTY, VON_RAIL_X - 2, VON_RAIL_Q_Y - 2,
-                 VON_RAIL_W + 4,
-                 VON_RAIL_SETTINGS_Y + VON_RAIL_W - VON_RAIL_Q_Y + 4);
-        vo70_rail_drawn = 0;
-    }
-    vo70_rail_touch_active = 0;
-    vo70_rail_touch_consumed = 0;
-}
-
-static void vo70_rail_reset_touch(void)
-{
-    vo70_rail_touch_active = 0;
-    vo70_rail_touch_consumed = 0;
-}
-
-void videoos_hud_native_redraw_rail(void)
-{
-    if (!vo70_rail_active())
-    {
-        vo70_rail_clear();
-        return;
-    }
-
-    /* Touch-up may be consumed elsewhere while opening the menu. */
-    if (vo70_rail_touch_active &&
-        (uint32_t)(get_ms_clock() - vo70_rail_touch_at_ms) > 500)
-        vo70_rail_reset_touch();
-
-    vo70_rail_draw_q(VON_RAIL_X, VON_RAIL_Q_Y);
-
-    vo70_rail_circle(COLOR_TRANSPARENT_BLACK, VON_RAIL_X, VON_RAIL_GRID_Y,
-                     VON_RAIL_W);
-    vo70_rail_draw_grid(VON_RAIL_X, VON_RAIL_GRID_Y);
-
-    vo70_rail_circle(COLOR_TRANSPARENT_BLACK, VON_RAIL_X, VON_RAIL_SETTINGS_Y,
-                     VON_RAIL_W);
-    vo70_rail_draw_settings(VON_RAIL_X, VON_RAIL_SETTINGS_Y);
-    vo70_rail_drawn = 1;
-}
-
 int videoos_hud_native_handle_event(struct event *event)
 {
+#if defined(CONFIG_700D)
     /* 700D has a free SET button in Movie LiveView.  Use it for the quick
      * landing; Trash deliberately falls through to the normal Video OS home. */
     if (!IS_FAKE(event) && event->param == BGMT_PRESS_SET && vo70_active())
@@ -224,70 +96,10 @@ int videoos_hud_native_handle_event(struct event *event)
         lens_display_set_dirty();
         return 0;
     }
-
-    if (!vo70_rail_active())
-    {
-        vo70_rail_reset_touch();
-        return 1;
-    }
-
-    switch (event->param)
-    {
-        case BGMT_TOUCH_1_FINGER:
-        {
-            int x, y;
-            if (!gui_touch_get_xy(event, &x, &y))
-                return 1;
-            vo70_rail_touch_at_ms = get_ms_clock();
-            if (vo70_rail_touch_active)
-                return vo70_rail_touch_consumed ? 0 : 1;
-            vo70_rail_touch_active = 1;
-            vo70_rail_touch_consumed = 0;
-
-            if (vo70_rail_hit(x, y, VON_RAIL_Q_Y))
-            {
-                vo70_rail_touch_consumed = 1;
-                fake_simple_button(BGMT_Q);
-                lens_display_set_dirty();
-                return 0;
-            }
-            if (vo70_rail_hit(x, y, VON_RAIL_GRID_Y))
-            {
-                vo70_rail_touch_consumed = 1;
-                set_config_var("videoos.quick_modal.request", 1);
-                gui_open_menu();
-                lens_display_set_dirty();
-                return 0;
-            }
-            if (vo70_rail_hit(x, y, VON_RAIL_SETTINGS_Y))
-            {
-                vo70_rail_touch_consumed = 1;
-                gui_open_menu();
-                lens_display_set_dirty();
-                return 0;
-            }
-            return 1;
-        }
-        case BGMT_UNTOUCH_1_FINGER:
-            if (vo70_rail_touch_consumed)
-            {
-                vo70_rail_reset_touch();
-                return 0;
-            }
-            vo70_rail_reset_touch();
-            return 1;
-        default:
-            return 1;
-    }
-}
-#else
-void videoos_hud_native_redraw_rail(void) {}
-int videoos_hud_native_handle_event(struct event *event)
-{
+#endif
     (void)event;
     return 1;
 }
-#endif
 
 static void vo70_centered_text(uint32_t font, int y, int width, const char *text)
 {
@@ -578,7 +390,6 @@ void videoos_hud_native_audio_tick(void)
 {
 }
 
-void videoos_hud_native_redraw_rail(void) {}
 int videoos_hud_native_handle_event(struct event *event)
 {
     (void)event;
