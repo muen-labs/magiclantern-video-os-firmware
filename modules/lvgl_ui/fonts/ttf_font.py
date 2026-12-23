@@ -56,6 +56,7 @@ SYMBOLS = [
     0xE2A3,  # Lucide chart-column: quick overlay
     0xE60D,  # Lucide chart-spline: quick overlay
     0xF00D,  # FontAwesome times: quick overlay close X
+    0xE2A1,  # Lucide undo-2: quick landing Back
 ]
 SYMBOLS = sorted(set(SYMBOLS))
 ASCII = list(range(0x20, 0x7F))

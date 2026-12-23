@@ -75,7 +75,7 @@ static int vo70_active(void)
            get_global_draw();
 #else
     return lv && is_movie_mode() && !gui_menu_shown() &&
-           gui_state != GUISTATE_QMENU && get_global_draw();
+           gui_state == GUISTATE_IDLE && get_global_draw();
 #endif
 }
 
@@ -344,7 +344,12 @@ int videoos_hud_native_redraw(int top, int bottom)
         vo70_prev_recording = 0;
         vo70_rec_start_ms = 0;
     }
-    return 0;
+
+    /* The native header owns the top strip in Movie LiveView even while it is
+     * deliberately hidden for Canon's Q/INFO UI.  Do not let update_lens_display
+     * fall through to draw_ml_topbar(): that stock ML strip couples with the
+     * native HUD and leaks through Canon's overlay. */
+    return lv && is_movie_mode();
 }
 
 #else
