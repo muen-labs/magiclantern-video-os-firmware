@@ -86,8 +86,8 @@ int videoos_hud_native_is_active(void)
 
 int videoos_hud_native_handle_event(struct event *event)
 {
-#if defined(CONFIG_700D) || defined(CONFIG_6D)
-    /* 700D/6D use SET for the quick landing in Movie LiveView; Trash
+#if defined(CONFIG_700D) || defined(CONFIG_70D) || defined(CONFIG_6D)
+    /* 700D/70D/6D use SET for the quick landing in Movie LiveView; Trash
      * deliberately falls through to the normal Video OS home. */
     if (!IS_FAKE(event) && event->param == BGMT_PRESS_SET && vo70_active())
     {
