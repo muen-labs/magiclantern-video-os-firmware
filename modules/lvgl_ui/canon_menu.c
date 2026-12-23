@@ -259,20 +259,18 @@ static int home_active = 0;
 #define QUICK_ACTION_W        164
 #define QUICK_ACTION_H        48
 #define QUICK_ACTION_GAP      18
-#define QUICK_ACTION_SQUARE   48
-#define QUICK_ACTION_TOTAL_W  (QUICK_ACTION_W + (QUICK_ACTION_COUNT - 1) * (QUICK_ACTION_SQUARE + QUICK_ACTION_GAP))
+#define QUICK_ACTION_CLOSE_W  48
+#define QUICK_ACTION_TOTAL_W  (2 * QUICK_ACTION_W + QUICK_ACTION_CLOSE_W + 2 * QUICK_ACTION_GAP)
 #define QUICK_ACTION_X        ((720 - QUICK_ACTION_TOTAL_W) / 2)
 
 static int quick_action_x(int j)
 {
-    if (j == 0) return QUICK_ACTION_X;
-    return QUICK_ACTION_X + QUICK_ACTION_W + QUICK_ACTION_GAP
-         + (j - 1) * (QUICK_ACTION_SQUARE + QUICK_ACTION_GAP);
+    return QUICK_ACTION_X + j * (QUICK_ACTION_W + QUICK_ACTION_GAP);
 }
 
 static int quick_action_w(int j)
 {
-    return j == 0 ? QUICK_ACTION_W : QUICK_ACTION_SQUARE;
+    return j < QUICK_ACTION_COUNT - 1 ? QUICK_ACTION_W : QUICK_ACTION_CLOSE_W;
 }
 #define QUICK_ACTION_Y        376
 
@@ -2165,8 +2163,8 @@ void canon_menu_build(lv_obj_t *screen)
     static const char *const action_labels[QUICK_ACTION_COUNT] =
     {
         "\xEF\x80\xBD Video OS",  /* video-camera icon + text */
-        LV_SYMBOL_SETTINGS,      /* gear icon */
-        "\xEE\x8A\xA1",          /* Lucide undo-2 */
+        LV_SYMBOL_SETTINGS " Settings", /* gear icon + text */
+        LV_SYMBOL_CLOSE,         /* centered X close icon */
     };
     for (int j = 0; j < QUICK_ACTION_COUNT; j++)
     {
@@ -2179,7 +2177,10 @@ void canon_menu_build(lv_obj_t *screen)
         lv_obj_set_style_border_color(v.quick_action[j], canon_colour(C_BORDER), LV_PART_MAIN);
         v.quick_action_label[j] = make_label(v.quick_action[j], &ml_font_sans_20, C_TEXT,
                                              action_labels[j], 0, 0, 0);
-        lv_obj_center(v.quick_action_label[j]);
+        if (j == QUICK_ACTION_COUNT - 1)
+            quick_center_glyph(v.quick_action_label[j], &ml_font_sans_20, 0xF00D);
+        else
+            lv_obj_center(v.quick_action_label[j]);
     }
 
     lv_obj_t *hint = make_label(v.quick, f18, 0xc8c8c8,
