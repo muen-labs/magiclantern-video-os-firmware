@@ -84,18 +84,13 @@ Detailed build notes: [CANON-VIDEO-MENU.md](CANON-VIDEO-MENU.md)
 
 ### EOS M — six-overlay quick-control modal
 
-![EOS M quick-overlay modal on camera](docs/images/eosm-overlay-modal-camera.png)
-
-Camera photo of the EOS M modal test build. The final pass centered the
-six Lucide icons, made False Color a half-filled user-round glyph, and
-gave Zebra its custom 45-degree internal stripes.
-
 ![EOS M quick-overlay modal — final LVGL host-test render](docs/images/eosm-overlay-modal-host.png)
 
-Current LVGL host-test render of the same modal: 80 px buttons, 44 px
-spacing, labels underneath, and an explicit borderless close X at the top
-right. The modal has an opaque background because ML overlay renderers are
-inactive while the menu state is open.
+LVGL host-test render of the modal: six centered Lucide icons (with a
+half-filled False Color glyph and a custom 45-degree Zebra), 80 px buttons,
+44 px spacing, labels underneath, and an explicit borderless close X at the
+top right. The modal has an opaque background because ML overlay renderers
+are inactive while the menu state is open.
 
 ### Cropmark guides — rendered preview
 
