@@ -6458,6 +6458,7 @@ struct longpress
     int short_btn_unpress;  /* optional: unpress code */
     int (*long_cbr)();      /* optional: function to tell whether long press/unpress should be sent */
     int (*short_cbr)();     /* optional: function to tell whether short press/unpress should be sent */
+    int short_always;       /* allow a short press even outside the ML menu */
     int pos_x;              /* where to draw the animated indicator */
     int pos_y;              /* coords: BMP space (0,0 - 720,480 on most models) */
 };
@@ -6532,7 +6533,7 @@ static void longpress_check(int timer, void * opaque)
     }
     else if (longpress->count < 15 && !longpress->pressed)
     {
-        if (!gui_menu_shown())
+        if (!gui_menu_shown() && !longpress->short_always)
         {
             return;
         }
@@ -6595,9 +6596,10 @@ static struct longpress q_longpress = {
 
 #if defined(CONFIG_EOSM)
 static struct longpress erase_longpress = {
-    .long_btn_press     = BGMT_TRASH,           /* long press (500ms) opens ML menu */
-    .short_btn_press    = BGMT_PRESS_DOWN,      /* short press => do a regular "down/erase" */
+    .long_btn_press     = BGMT_TRASH,           /* long press (500ms) opens Video OS */
+    .short_btn_press    = BGMT_PRESS_DOWN,      /* short press => normal "down/erase" */
     .short_btn_unpress  = BGMT_UNPRESS_DOWN,
+    .short_always       = 1,
     .pos_x = 670,   /* in LiveView */
     .pos_y = 343,   /* above ExpSim */
 };
@@ -6605,10 +6607,11 @@ static struct longpress erase_longpress = {
 
 #ifdef BGMT_Q_SET
 static struct longpress qset_longpress = {
-    .long_btn_press     = BGMT_Q_SET,           /* long press opens Q-menu */
-    .long_btn_unpress   = BGMT_UNPRESS_SET,     /* hack: Q-menu will disable the "unpress SET" event */
-    .short_btn_press    = BGMT_PRESS_SET,       /* short press => fake SET button (centering AF Frame in LV etc...) */
+    .long_btn_press     = BGMT_Q_SET,           /* long press opens the quick landing (intercepted in stock_tune) */
+    .long_btn_unpress   = BGMT_UNPRESS_SET,
+    .short_btn_press    = BGMT_PRESS_SET,       /* short press => normal SET */
     .short_btn_unpress  = BGMT_UNPRESS_SET,
+    .short_always       = 1,
     .pos_x = 670,   /* outside ML menu, on the Q screen */
     .pos_y = 343,
 };

@@ -28,8 +28,8 @@ to real Magic Lantern settings.
 >
 > **EOS M app HUD branch — 2026-12-23.** This branch also includes the
 > experimental EOS M app HUD: three right-side circular controls, a
-> long-press-SET VideoOS menu shortcut, a 12 px top/left/right red tally
-> frame and a six-toggle LVGL quick-overlay modal.
+> long-press-Trash VideoOS menu shortcut, a long-press-Q quick-overlay landing,
+> a 12 px top/left/right red tally frame and a six-toggle LVGL quick-overlay modal.
 
 ## Why this project exists
 
