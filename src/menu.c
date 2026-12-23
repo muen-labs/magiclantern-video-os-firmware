@@ -5408,8 +5408,14 @@ int handle_ml_menu_touch(struct event * event)
             /* The event-object layout used by gui_touch_get_xy() is EOS M
              * specific; other touchscreens keep their historical Q/Trash
              * touch mapping until their coordinates are verified. */
+            /* A renderer with a touch_up callback also accepts touch
+             * during its redraw gap.  Without this, a repeated EOS M
+             * TOUCH_1_FINGER event that arrives while menu_renderer_drew_last
+             * is temporarily clear falls through to fake Q and can dismiss
+             * the LVGL modal when a tap is slightly long. */
             if (menu_renderer && !menu_renderer_refused &&
-                menu_renderer->touch && menu_renderer_drew_last)
+                menu_renderer->touch &&
+                (menu_renderer_drew_last || menu_renderer->touch_up))
             {
                 int x, y;
                 if (gui_touch_get_xy(event, &x, &y) &&
@@ -5423,6 +5429,13 @@ int handle_ml_menu_touch(struct event * event)
             fake_simple_button(BGMT_TRASH);
             return 0;
         case BGMT_UNTOUCH_1_FINGER:
+#if defined(CONFIG_EOSM)
+            /* Always release the per-press latch, even if the release lands
+             * in the small window where menu_renderer_drew_last is clear. */
+            if (menu_renderer && !menu_renderer_refused && menu_renderer->touch_up)
+                menu_renderer->touch_up();
+#endif
+            return 0;
         case BGMT_UNTOUCH_2_FINGER:
             return 0;
         default:

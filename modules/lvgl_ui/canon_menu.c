@@ -168,10 +168,51 @@ struct canon_ui
     lv_obj_t *preview;
     lv_obj_t *g43, *g169, *g239;
     lv_obj_t *g43_label, *g169_label, *g239_label;
+
+    /* LVGL quick-overlay modal (six toggles).  It is shown in place of the
+     * menu chrome over the LiveView, using the same transparent-overlay path
+     * as the cropmarks preview, so Canon's AF box cannot erase it. */
+    int quick_modal;
+    int quick_focus;
+    int quick_touch_latched;
+    lv_obj_t *quick;
+    lv_obj_t *quick_button[6];
+    lv_obj_t *quick_glyph[6];
+    lv_obj_t *quick_name[6];
+    lv_obj_t *quick_close;
+    lv_obj_t *quick_close_glyph;
 };
 
 static struct canon_ui v;
 static int home_active = 0;
+
+#define QUICK_MODAL_COUNT 6
+#define QUICK_MODAL_TILE  80
+#define QUICK_MODAL_GAP   44
+#define QUICK_MODAL_X     196
+#define QUICK_MODAL_Y     128
+#define QUICK_MODAL_CLOSE_SIZE 52
+#define QUICK_MODAL_CLOSE_X   (720 - 24 - QUICK_MODAL_CLOSE_SIZE)
+#define QUICK_MODAL_CLOSE_Y   20
+
+struct quick_item
+{
+    const char *id;     /* id used by overlay_toggle_write() */
+    const char *entry;  /* Overlay menu entry */
+    const char *label;
+    const char *glyph;  /* Lucide font glyph UTF-8 */
+    uint32_t codepoint;
+};
+
+static const struct quick_item quick_items[QUICK_MODAL_COUNT] =
+{
+    { "zebras",      "Zebras",       "Zebra",        "\xEE\x96\x89", 0xE589 },
+    { "falseColor",  "False color",  "False color",  "\xEE\x91\xA8", 0xE468 },
+    { "focusPeak",   "Focus Peak",   "Focus peak",   "\xEE\x8A\x9E", 0xE29E },
+    { "vectorscope", "Vectorscope",  "Vectorscope",  "\xEE\x9F\x88", 0xE7C8 },
+    { "histogram",   "Histogram",    "Histogram",    "\xEE\x8A\xA3", 0xE2A3 },
+    { "waveform",    "Waveform",     "Waveform",     "\xEE\x98\x8D", 0xE60D },
+};
 
 static lv_color_t canon_colour(uint32_t rgb)
 {
@@ -1294,6 +1335,149 @@ static void set_guide_preview_mode(int on)
     }
 }
 
+/* Center a single icon's ink, not just its line box.  The fonts carry
+ * ascender/descender space below symbols, and glyph bearings can differ, so
+ * use LVGL's own descriptor values instead of a fixed pixel nudge. */
+static void quick_center_glyph(lv_obj_t *label, const lv_font_t *font,
+                               uint32_t codepoint)
+{
+    lv_font_glyph_dsc_t g;
+    if (!lv_font_get_glyph_dsc(font, &g, codepoint, 0))
+    {
+        lv_obj_center(label);
+        return;
+    }
+    /* lv_font_get_glyph_dsc() already converts adv_w to pixels (the raw
+     * fmt_txt table stores 1/16 px).  Dividing again shifted every icon
+     * ~15px left. */
+    int adv_px = g.adv_w;
+    int dx = adv_px / 2 - g.ofs_x - g.box_w / 2;
+    int dy = font->base_line - (font->line_height + 1) / 2
+             + (g.box_h + 1) / 2 + g.ofs_y;
+    lv_obj_align(label, LV_ALIGN_CENTER, dx, dy);
+}
+
+static int quick_modal_value(int i)
+{
+    return menu_get_value_from_script("Overlay", quick_items[i].entry) > 0;
+}
+
+static void quick_modal_update(void)
+{
+    if (!v.built || v.quick == NULL) return;
+    for (int i = 0; i < QUICK_MODAL_COUNT; i++)
+    {
+        int on = quick_modal_value(i);
+        set_bg(v.quick_button[i], on ? C_TEXT : C_SCREEN);
+        set_text_colour(v.quick_glyph[i], on ? C_SCREEN : C_TEXT);
+        set_text_colour(v.quick_name[i], on ? C_TEXT : 0xa3a3a3);
+        uint32_t border = (v.quick_focus == i) ? C_ORANGE : (on ? C_TEXT : C_BORDER);
+        lv_obj_set_style_border_color(v.quick_button[i], canon_colour(border), LV_PART_MAIN);
+        lv_obj_set_style_border_width(v.quick_button[i], (v.quick_focus == i) ? 3 : 2, LV_PART_MAIN);
+    }
+}
+
+static void quick_modal_toggle(int i)
+{
+    if (i < 0 || i >= QUICK_MODAL_COUNT) return;
+    overlay_toggle_write(quick_items[i].id, !quick_modal_value(i));
+    quick_modal_update();
+}
+
+static void set_quick_modal_mode(int on)
+{
+    if (!v.built || v.quick == NULL) return;
+
+    if (on && v.guide_preview)
+        set_guide_preview_mode(0);
+
+    v.quick_modal = on ? 1 : 0;
+    v.quick_touch_latched = 0;
+    uint32_t n = lv_obj_get_child_count(v.root);
+    if (on)
+    {
+        for (uint32_t i = 0; i < n; i++)
+        {
+            lv_obj_t *ch = lv_obj_get_child(v.root, (int32_t)i);
+            if (ch != v.quick) set_hidden(ch, 1);
+        }
+        /* ML suppresses its live overlays while the menu renderer is open,
+         * so toggles cannot visibly update LiveView here.  Use an opaque
+         * modal instead of showing a frozen LiveView behind the controls. */
+        set_bg(v.root, C_SCREEN);
+        lv_obj_set_style_bg_opa(v.root, LV_OPA_COVER, LV_PART_MAIN);
+        set_hidden(v.quick, 0);
+        quick_modal_update();
+    }
+    else
+    {
+        for (uint32_t i = 0; i < n; i++)
+            set_hidden(lv_obj_get_child(v.root, (int32_t)i), 0);
+        set_hidden(v.preview, 1);
+        set_hidden(v.quick, 1);
+        set_bg(v.root, C_SCREEN);
+    }
+}
+
+void canon_menu_show_quick_modal(void)
+{
+    if (!v.built) return;
+    v.quick_focus = 0;
+    set_quick_modal_mode(1);
+}
+
+int canon_menu_quick_modal_active(void)
+{
+    return v.quick_modal;
+}
+
+void canon_menu_quick_modal_touch_up(void)
+{
+    v.quick_touch_latched = 0;
+}
+
+int canon_menu_quick_modal_touch(int x, int y)
+{
+    if (!v.built || !v.quick_modal) return 0;
+    /* EOS M repeats BGMT_TOUCH_1_FINGER while the finger is down.  Only the
+     * first event of each press may toggle; touch_up clears the latch. */
+    if (v.quick_touch_latched) return 1;
+    v.quick_touch_latched = 1;
+
+    /* Explicit top-right close button, with a small touch pad. */
+    if (x >= QUICK_MODAL_CLOSE_X - 6 && x < QUICK_MODAL_CLOSE_X + QUICK_MODAL_CLOSE_SIZE + 6 &&
+        y >= QUICK_MODAL_CLOSE_Y - 6 && y < QUICK_MODAL_CLOSE_Y + QUICK_MODAL_CLOSE_SIZE + 6)
+    {
+        set_quick_modal_mode(0);
+        gui_stop_menu();
+        return 1;
+    }
+
+    for (int i = 0; i < QUICK_MODAL_COUNT; i++)
+    {
+        int col = i % 3;
+        int row = i / 3;
+        int bx = QUICK_MODAL_X + col * (QUICK_MODAL_TILE + QUICK_MODAL_GAP);
+        int by = QUICK_MODAL_Y + row * (QUICK_MODAL_TILE + QUICK_MODAL_GAP);
+        int px = x - (bx + QUICK_MODAL_TILE / 2);
+        int py = y - (by + QUICK_MODAL_TILE / 2);
+        /* Round hit area, with 6px extra radius for a finger; the label
+         * under the button is part of the same target. */
+        int hit = QUICK_MODAL_TILE / 2 + 6;
+        int on_label = x >= bx && x < bx + QUICK_MODAL_TILE &&
+                       y >= by + QUICK_MODAL_TILE && y < by + QUICK_MODAL_TILE + 28;
+        if (px * px + py * py <= hit * hit || on_label)
+        {
+            v.quick_focus = i;
+            quick_modal_toggle(i);
+            return 1;
+        }
+    }
+    /* Outside taps are swallowed and no longer close the modal.  Closing is
+     * explicit via the top-right X, or BACK on a camera with keys. */
+    return 1;
+}
+
 void canon_menu_build(lv_obj_t *screen)
 {
     if (v.built) return;
@@ -1422,6 +1606,47 @@ void canon_menu_build(lv_obj_t *screen)
     set_hidden(v.g239_label, 1);
     set_hidden(v.preview, 1);
 
+    /* Real LVGL modal for the six overlay toggles.  This is drawn by the
+     * menu renderer while Canon's AF box is inactive (not a BMP overlay that
+     * can be erased by the face tracker).  The root is transparent so
+     * LiveView shows through; no title or scanline backdrop. */
+    v.quick = make_box(v.root, C_SCREEN, 0, 0, 720, 480);
+    lv_obj_set_style_bg_opa(v.quick, LV_OPA_TRANSP, LV_PART_MAIN);
+
+    v.quick_close = make_box(v.quick, C_SCREEN, QUICK_MODAL_CLOSE_X, QUICK_MODAL_CLOSE_Y,
+                             QUICK_MODAL_CLOSE_SIZE, QUICK_MODAL_CLOSE_SIZE);
+    lv_obj_set_style_radius(v.quick_close, QUICK_MODAL_CLOSE_SIZE / 2, LV_PART_MAIN);
+    lv_obj_set_style_border_width(v.quick_close, 0, LV_PART_MAIN);
+    v.quick_close_glyph = make_label(v.quick_close, &ml_font_sans_28, C_TEXT,
+                                     "\xEF\x80\x8D", 0, 0, 0);
+    quick_center_glyph(v.quick_close_glyph, &ml_font_sans_28, 0xF00D);
+
+    for (int i = 0; i < QUICK_MODAL_COUNT; i++)
+    {
+        int col = i % 3;
+        int row = i / 3;
+        int bx = QUICK_MODAL_X + col * (QUICK_MODAL_TILE + QUICK_MODAL_GAP);
+        int by = QUICK_MODAL_Y + row * (QUICK_MODAL_TILE + QUICK_MODAL_GAP);
+
+        v.quick_button[i] = make_box(v.quick, C_SCREEN, bx, by,
+                                     QUICK_MODAL_TILE, QUICK_MODAL_TILE);
+        lv_obj_set_style_radius(v.quick_button[i], QUICK_MODAL_TILE / 2, LV_PART_MAIN);
+        lv_obj_set_style_border_width(v.quick_button[i], 2, LV_PART_MAIN);
+        lv_obj_set_style_border_color(v.quick_button[i], canon_colour(C_BORDER), LV_PART_MAIN);
+
+        v.quick_glyph[i] = make_label(v.quick_button[i], &ml_font_sans_32, C_TEXT,
+                                      quick_items[i].glyph, 0, 0, 0);
+        quick_center_glyph(v.quick_glyph[i], &ml_font_sans_32, quick_items[i].codepoint);
+
+        v.quick_name[i] = make_label(v.quick, f18, 0xa3a3a3,
+                                     quick_items[i].label, bx - 10, by + 82, QUICK_MODAL_TILE + 20);
+        lv_obj_set_style_text_align(v.quick_name[i], LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+    }
+    lv_obj_t *hint = make_label(v.quick, f18, 0xc8c8c8,
+                                "SET: toggle   BACK / outside tap: close", 150, 440, 420);
+    lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+    set_hidden(v.quick, 1);
+
     v.focus = canon_pages[canon_tabs[v.tab].page_start].row_start;
     v.built = 1;
     set_hidden(v.root, 1);
@@ -1454,6 +1679,7 @@ void canon_menu_close(void)
     home_active = 0;
     v.open = -1;
     v.close_focus = 0;
+    if (v.quick_modal) set_quick_modal_mode(0);
     if (v.guide_preview) set_guide_preview_mode(0);
     v.guide_preview = 0;
     v.note[0] = 0;
@@ -1472,6 +1698,12 @@ void canon_menu_redraw(const struct menu_view_state *state)
 {
     (void)state;
     if (!v.built) return;
+
+    if (v.quick_modal)
+    {
+        quick_modal_update();
+        return;
+    }
 
     if (v.guide_preview)
     {
@@ -1513,6 +1745,28 @@ int canon_menu_key(enum menu_renderer_key key)
 {
     if (!v.built) return 0;
     if (key == MENU_RENDERER_KEY_NONE) return 0;
+
+    if (v.quick_modal)
+    {
+        if (key == MENU_RENDERER_KEY_LEFT)
+            v.quick_focus = (v.quick_focus + QUICK_MODAL_COUNT - 1) % QUICK_MODAL_COUNT;
+        else if (key == MENU_RENDERER_KEY_RIGHT)
+            v.quick_focus = (v.quick_focus + 1) % QUICK_MODAL_COUNT;
+        else if (key == MENU_RENDERER_KEY_UP || key == MENU_RENDERER_KEY_DOWN)
+            v.quick_focus = (v.quick_focus + 3) % QUICK_MODAL_COUNT;
+        else if (key == MENU_RENDERER_KEY_SET)
+            quick_modal_toggle(v.quick_focus);
+        else if (key == MENU_RENDERER_KEY_BACK)
+        {
+            set_quick_modal_mode(0);
+            gui_stop_menu();
+            return 1;
+        }
+        else
+            return 1;
+        quick_modal_update();
+        return 1;
+    }
 
     if (v.guide_preview)
     {

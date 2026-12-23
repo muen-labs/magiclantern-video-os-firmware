@@ -27,6 +27,9 @@
 #include "canon_menu.h"
 #include "canon_i18n.h"
 
+extern int get_config_var(const char *name);
+extern int set_config_var(const char *name, int new_value);
+
 LV_FONT_DECLARE(ml_font_sans_24) // the menu font on low resolution LCDs
 LV_FONT_DECLARE(ml_font_sans_28)
 LV_FONT_DECLARE(ml_font_sans_32)
@@ -214,6 +217,7 @@ enum { HELP_LINE_HELP, HELP_LINE_WARNING, HELP_LINE_HELP2 };
 static struct semaphore *lvgl_ui_sem = NULL;
 static int display_wanted = 0;
 static int close_hittable = 0;
+static int pending_quick_modal = 0;
 /* D-pad focus on the top-right X.  Touch already hit-tests the same widget;
  * with buttons, Up from the first visible row focuses it and SET activates. */
 static int close_focused = 0;
@@ -589,7 +593,7 @@ static uint32_t indicator_colour(struct menu_display_info *info)
     if (!info->enabled)
         return THEME_OFF;
     if (info->warning_level == MENU_WARN_NOT_WORKING)
-        return THEME_ON_DIM;
+        return THEME_OFF;   /* unavailable/disabled: grey, not dim green */
     return THEME_ON;
 }
 
@@ -1153,6 +1157,9 @@ static int lvgl_ui_open(void)
     // menu.  This runs from menu_task before the first frame.
     canon_menu_enter_home();
     select_menu_by_name("Movie", NULL);
+    pending_quick_modal = get_config_var("videoos.quick_modal.request") == 1;
+    if (pending_quick_modal)
+        set_config_var("videoos.quick_modal.request", 0);
     return 0;
 }
 
@@ -1162,6 +1169,7 @@ static void lvgl_ui_close(void)
     display_wanted = 0;
     close_hittable = 0;
     close_focused = 0;
+    pending_quick_modal = 0;
     next_frame_ms = 0;
     canon_menu_close();
     lvgl_port_heap_usage(&stats.heap_peak, &stats.heap_total);
@@ -1227,6 +1235,14 @@ static int lvgl_ui_redraw(int full_redraw)
 
     int canon = canon_menu_is_active(&state);
     canon_menu_set_visible(canon);
+    if (canon && pending_quick_modal)
+    {
+        /* Build_ui() creates canon_menu above; apply the request only now,
+         * otherwise the very first open loses the request (unsuccessful
+         * lv_obj creation) and shows the normal VideoOS page instead. */
+        pending_quick_modal = 0;
+        canon_menu_show_quick_modal();
+    }
     if (canon)
     {
         // The Canon-style menu is the only UI on screen.
@@ -1304,8 +1320,13 @@ static int lvgl_ui_animate(void)
 // the simple LVGL close X uses CLOSE_SIZE.  Both get CLOSE_HIT_PAD touch margin.
 static int lvgl_ui_touch(int x, int y)
 {
-    if (!display_wanted || !ui.built)
+    if (!display_wanted)
         return 0;
+    /* The menu is opening and the LVGL renderer owns the screen, but its
+     * first frame has not been built yet.  Swallow that trailing touch
+     * instead of letting menu.c turn it into fake Q / a menu close. */
+    if (!ui.built)
+        return 1;
 
     int close_x = 720 - CLOSE_SIZE - CLOSE_MARGIN;
     int close_y = (geo.topbar_h - CLOSE_SIZE) / 2;
@@ -1316,6 +1337,12 @@ static int lvgl_ui_touch(int x, int y)
     struct menu_view_state state = { 0 };
     menu_get_view_state(&state);
     int canon = canon_menu_is_active(&state);
+    if (canon && canon_menu_quick_modal_active())
+    {
+        /* The quick-overlay modal owns all touches: round button hit test,
+         * outside tap closes instead of the close/gear shortcut. */
+        return canon_menu_quick_modal_touch(x, y);
+    }
     if (canon)
     {
         close_x = 660;
@@ -1427,6 +1454,12 @@ static int lvgl_ui_key(enum menu_renderer_key key)
     return 0;
 }
 
+static void lvgl_ui_touch_up(void)
+{
+    if (canon_menu_quick_modal_active())
+        canon_menu_quick_modal_touch_up();
+}
+
 static struct menu_renderer lvgl_renderer = {
     .name = "lvgl_ui",
     .open = lvgl_ui_open,
@@ -1435,6 +1468,7 @@ static struct menu_renderer lvgl_renderer = {
     .frame_delay = lvgl_ui_frame_delay,
     .animate = lvgl_ui_animate,
     .touch = lvgl_ui_touch,
+    .touch_up = lvgl_ui_touch_up,
     .key = lvgl_ui_key,
 };
 

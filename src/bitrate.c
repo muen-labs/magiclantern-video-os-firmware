@@ -473,12 +473,13 @@ int is_mvr_buffer_almost_full()
 void show_mvr_buffer_status()
 {
     int fnt = warning ? FONT(FONT_SMALL, COLOR_WHITE, COLOR_RED) : FONT(FONT_SMALL, COLOR_WHITE, COLOR_GREEN2);
-    int buffer_indic_y = get_ml_topbar_pos() + 32;
+    int buffer_indic_y = get_ml_topbar_pos() + 32 + 14; /* below the 12px tally top edge */
+    int buffer_indic_x = 12;   /* move away from Canon REC dot / AF frame */
     if (buffer_indic_y > 400) buffer_indic_y = get_ml_topbar_pos() - 23; // bottom modes need shifting up
     if (warning) warning--;
     if (RECORDING_H264 && get_global_draw() && !gui_menu_shown())
     {
-        bmp_printf(fnt, os.x_max - 131, buffer_indic_y, "%3d%%", MVR_BUFFER_USAGE);
+        bmp_printf(fnt, buffer_indic_x, buffer_indic_y, "%3d%%", MVR_BUFFER_USAGE);
     }
 }
 
