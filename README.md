@@ -1,12 +1,12 @@
-# Video OS for Canon EOS 700D, 70D and 6D
+# Video OS for Canon EOS 700D, 70D, 6D and EOS M
 
 Video OS is an independent Magic Lantern fork for the Canon EOS 700D (1.1.5),
-70D (1.1.2) and 6D (1.1.6). It adds a camera-style LVGL menu, quick overlay
-controls and a native LiveView HUD.
+70D (1.1.2), 6D (1.1.6) and EOS M (2.0.2). It adds a camera-style LVGL menu,
+quick overlay controls and a native LiveView HUD.
 
-**Download:** [Video OS v0.2.0](https://github.com/muen-labs/magiclantern-video-os-firmware/releases/tag/video-os-700d-70d-6d-v0.2.0)
+**Download:** [700D / 70D / 6D v0.2.0](https://github.com/muen-labs/magiclantern-video-os-firmware/releases/tag/video-os-700d-70d-6d-v0.2.0) · [EOS M v0.1.0](https://github.com/muen-labs/magiclantern-video-os-firmware/releases/tag/video-os-eosm-v0.1.0)
 
-**Experimental:** 700D. The 70D and 6D are validated targets.
+**Experimental:** 700D and EOS M. The 70D and 6D are validated targets. EOS M uses a separate branch and release.
 
 Not an official Magic Lantern release; see [DISCLAIMER.md](DISCLAIMER.md).
 
@@ -20,6 +20,9 @@ Not an official Magic Lantern release; see [DISCLAIMER.md](DISCLAIMER.md).
 Never mix builds or files from different camera models.
 
 ## Controls
+
+These shortcuts apply to the 700D, 70D and 6D. EOS M has its own HUD controls;
+see the EOS M release above.
 
 **Before using the shortcuts, set the Canon SET button assignment to OFF (or
 Disable) in Canon Custom Controls.** This is required on the 700D, 70D and 6D.
