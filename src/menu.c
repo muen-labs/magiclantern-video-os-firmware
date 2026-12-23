@@ -6686,9 +6686,9 @@ int handle_ml_menu_erase(struct event *event)
 
         if (gui_state == GUISTATE_IDLE || (gui_menu_shown() && !beta_should_warn()))
         {
-#if defined(FEATURE_VIDEOOS_HUD_NATIVE) && !defined(CONFIG_700D)
-            /* 70D/6D: Trash is the landing shortcut from Movie LiveView.
-             * 700D uses SET instead; its Trash opens the normal Video OS home. */
+#if defined(FEATURE_VIDEOOS_HUD_NATIVE) && !defined(CONFIG_700D) && !defined(CONFIG_6D)
+            /* 70D: Trash is the landing shortcut from Movie LiveView.
+             * 700D and 6D use SET instead; Trash opens the normal Video OS home. */
             if (!gui_menu_shown() && lv && is_movie_mode())
                 set_config_var("videoos.quick_modal.request", 1);
 #endif

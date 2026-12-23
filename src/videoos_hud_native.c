@@ -86,9 +86,9 @@ int videoos_hud_native_is_active(void)
 
 int videoos_hud_native_handle_event(struct event *event)
 {
-#if defined(CONFIG_700D)
-    /* 700D has a free SET button in Movie LiveView.  Use it for the quick
-     * landing; Trash deliberately falls through to the normal Video OS home. */
+#if defined(CONFIG_700D) || defined(CONFIG_6D)
+    /* 700D/6D use SET for the quick landing in Movie LiveView; Trash
+     * deliberately falls through to the normal Video OS home. */
     if (!IS_FAKE(event) && event->param == BGMT_PRESS_SET && vo70_active())
     {
         set_config_var("videoos.quick_modal.request", 1);
