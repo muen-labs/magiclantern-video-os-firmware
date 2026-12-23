@@ -67,12 +67,15 @@ void videoos_hud_native_write_speed_update(int speed_x100, int fits)
 
 static int vo70_active(void)
 {
-    /* 700D/70D expose Canon's Q menu as gui_state 9, but 6D's gui_state is
-     * not equivalent; its boolean UNAVI flag works there.  Using the 700D/
-     * 70D gui_state test on 6D hid the strip in ordinary LiveView. */
+    /* 6D uses its UNAVI flag. 70D keeps the older Q-menu-only test: its
+     * normal LiveView gui_state is not the 700D idle value, so the 700D
+     * gui_state == GUISTATE_IDLE test gated off the HUD and SET shortcut. */
 #if defined(CONFIG_6D)
     return lv && is_movie_mode() && !gui_menu_shown() && !UNAVI &&
            get_global_draw();
+#elif defined(CONFIG_70D)
+    return lv && is_movie_mode() && !gui_menu_shown() &&
+           gui_state != GUISTATE_QMENU && get_global_draw();
 #else
     return lv && is_movie_mode() && !gui_menu_shown() &&
            gui_state == GUISTATE_IDLE && get_global_draw();
