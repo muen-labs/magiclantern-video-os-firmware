@@ -590,10 +590,18 @@ static void update_tabs(struct menu_view_state *state)
 // dims the icon of entries that can't work right now.
 static uint32_t indicator_colour(struct menu_display_info *info)
 {
+    /* Module rows explicitly set MNI_ON / MNI_OFF.  Their `enabled` field
+     * means "currently loaded", so it is false for a module that is enabled
+     * to load at the next boot; use the icon state like the classic menu
+     * instead.  Warnings dim an ON icon but do not turn it grey. */
+    if (info->icon == MNI_ON)
+        return info->warning_level == MENU_WARN_NOT_WORKING ? THEME_ON_DIM : THEME_ON;
+    if (info->icon == MNI_OFF || info->icon == MNI_NEUTRAL)
+        return THEME_OFF;
     if (!info->enabled)
         return THEME_OFF;
     if (info->warning_level == MENU_WARN_NOT_WORKING)
-        return THEME_OFF;   /* unavailable/disabled: grey, not dim green */
+        return THEME_ON_DIM;
     return THEME_ON;
 }
 
