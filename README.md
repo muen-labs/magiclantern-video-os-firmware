@@ -64,7 +64,7 @@ Install `autoexec.bin` and its matching `.sym` together. Copying a single file
 from another camera or mixing versions can leave the camera unbootable.
 
 For SD-card compatibility reports, see the Magic Lantern forum's
-[Canon EOS 70D thread](https://www.magiclantern.fm/forum/index.php?topic=14309.0).
+[Compiled list of card speeds](https://www.magiclantern.fm/forum/index.php?topic=12630.0).
 
 ## Screenshots
 
