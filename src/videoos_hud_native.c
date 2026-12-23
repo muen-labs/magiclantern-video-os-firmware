@@ -12,6 +12,7 @@
 #include "lens.h"
 #include "lvinfo.h"
 #include "menu.h"
+#include "gui-common.h"
 #include "audio.h"
 #include "fps.h"
 #include "propvalues.h"
@@ -65,7 +66,10 @@ void videoos_hud_native_write_speed_update(int speed_x100, int fits)
 
 static int vo70_active(void)
 {
-    return lv && is_movie_mode() && !gui_menu_shown() && get_global_draw();
+    /* Canon's Q quick menu is gui_state 9 (GUISTATE_QMENU); hide the whole
+     * native top strip instead of drawing over that menu. */
+    return lv && is_movie_mode() && !gui_menu_shown() &&
+           gui_state != GUISTATE_QMENU && get_global_draw();
 }
 
 int videoos_hud_native_is_active(void)

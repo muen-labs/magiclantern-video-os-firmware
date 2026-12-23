@@ -54,6 +54,7 @@ LV_FONT_DECLARE(ml_font_sans_20)
 LV_FONT_DECLARE(ml_font_sans_22)
 LV_FONT_DECLARE(ml_font_sans_24)
 LV_FONT_DECLARE(ml_font_sans_28)
+LV_FONT_DECLARE(ml_font_sans_32)
 
 #define C_SCREEN      0x0c0d0e
 #define C_TOPBAR      0x121212
@@ -1822,8 +1823,9 @@ void canon_menu_build(lv_obj_t *screen)
     lv_obj_set_style_text_align(v.title, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
 
     /* The X is a real D-pad target: focus turns the tile blue, SET closes. */
-    v.close_box = make_box(v.root, C_TOPBAR, 668, 6, 44, 40);
-    v.close_glyph = make_label(v.close_box, &ml_font_sans_28, 0xd0d0d0, "\xC3\x97", 8, 5, 28);
+    v.close_box = make_box(v.root, C_TOPBAR, 660, 2, 52, 48);
+    v.close_glyph = make_label(v.close_box, &ml_font_sans_32, 0xd0d0d0, LV_SYMBOL_SETTINGS, 0, 0, 0);
+    lv_obj_center(v.close_glyph);
     lv_obj_set_style_text_align(v.close_glyph, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
 
     for (int i = 0; i < CANON_ROW_SLOTS; i++)
@@ -1979,6 +1981,16 @@ const char *canon_menu_language_readout(void)
     return id >= 0 ? values[id] : "";
 }
 
+void canon_menu_show_ml_settings(void)
+{
+    if (!v.built) return;
+    close_options();
+    home_active = 0;
+    select_menu_by_name("Expo", NULL);
+    v.note[0] = 0;
+    v.note_warning = 0;
+}
+
 int canon_menu_key(enum menu_renderer_key key)
 {
     if (!v.built) return 0;
@@ -1996,7 +2008,7 @@ int canon_menu_key(enum menu_renderer_key key)
         if (key == MENU_RENDERER_KEY_SET)
         {
             v.close_focus = 0;
-            gui_stop_menu();
+            canon_menu_show_ml_settings();
         }
         else if (key == MENU_RENDERER_KEY_DOWN || key == MENU_RENDERER_KEY_LEFT ||
                  key == MENU_RENDERER_KEY_BACK)

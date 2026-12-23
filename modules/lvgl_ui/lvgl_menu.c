@@ -29,6 +29,7 @@
 
 LV_FONT_DECLARE(ml_font_sans_24) // the menu font on low resolution LCDs
 LV_FONT_DECLARE(ml_font_sans_28)
+LV_FONT_DECLARE(ml_font_sans_32)
 
 // Layout, for the 720x480 ML screen.  Heights follow the font's line
 // height (layout_init()), so a bigger font (e.g. for a 320x240 class
@@ -43,7 +44,8 @@ LV_FONT_DECLARE(ml_font_sans_28)
 // Placed by hand, not with LVGL's flex layout (6 kB): every part has a
 // fixed or LVGL computed size, so its place is simple arithmetic.
 #define TAB_W        96  // for 22 px lines, scales with the font
-#define CLOSE_SIZE   40  // top-right close button, also on submenus
+#define CLOSE_SIZE   48  // top-right close button, also on submenus
+#define CLOSE_HIT_PAD 6  // invisible extra touch area around the close button
 #define CLOSE_MARGIN  8
 #define CLOSE_GAP     8
 #define TAB_AREA_W  (720 - CLOSE_SIZE - CLOSE_MARGIN - CLOSE_GAP)
@@ -380,7 +382,7 @@ static void build_ui(const lv_font_t *font)
     lv_obj_set_style_radius(close, 8, LV_PART_MAIN);
     ui.close = close;
     lv_obj_t *close_glyph = create_label(close, THEME_TEXT);
-    lv_obj_set_style_text_font(close_glyph, &ml_font_sans_28, LV_PART_MAIN);
+    lv_obj_set_style_text_font(close_glyph, &ml_font_sans_32, LV_PART_MAIN);
     lv_label_set_text(close_glyph, "×");
     lv_obj_center(close_glyph);
 
@@ -1300,20 +1302,48 @@ static int lvgl_ui_animate(void)
     return delay;
 }
 
-// Coordinate touch for the renderer.  Only the header X is hit-tested here;
-// the rest of the menu keeps ML's existing touch -> Q / TRASH mapping.
+// Coordinate touch for the renderer.  Only the top-right close control is
+// hit-tested; every other menu touch is swallowed so ML's touch -> Q mapping
+// cannot turn a stray tap into a page/settings change.  VideoOS custom menu
+// uses its larger gear box at 660,2 52x48; the simplified menu uses CLOSE_SIZE.
 static int lvgl_ui_touch(int x, int y)
 {
-    if (!close_hittable || !display_wanted || !ui.built)
+    if (!display_wanted || !ui.built)
         return 0;
 
     int close_x = 720 - CLOSE_SIZE - CLOSE_MARGIN;
     int close_y = (geo.topbar_h - CLOSE_SIZE) / 2;
-    if (x < close_x || x >= close_x + CLOSE_SIZE ||
-        y < close_y || y >= close_y + CLOSE_SIZE)
-        return 0;
+    int close_w = CLOSE_SIZE;
+    int close_h = CLOSE_SIZE;
+    int close_available = close_hittable;
 
-    gui_stop_menu();
+    struct menu_view_state state = { 0 };
+    menu_get_view_state(&state);
+    int canon = canon_menu_is_active(&state);
+    if (canon)
+    {
+        close_x = 660;
+        close_y = 2;
+        close_w = 52;
+        close_h = 48;
+        close_available = 1;
+    }
+
+    if (close_available && x >= close_x - CLOSE_HIT_PAD &&
+        x < close_x + close_w + CLOSE_HIT_PAD &&
+        y >= close_y - CLOSE_HIT_PAD &&
+        y < close_y + close_h + CLOSE_HIT_PAD)
+    {
+        if (canon)
+        {
+            canon_menu_show_ml_settings();
+            menu_redraw();
+        }
+        else
+            gui_stop_menu();
+    }
+
+    /* Consume all menu touches: only the close action above is allowed. */
     return 1;
 }
 

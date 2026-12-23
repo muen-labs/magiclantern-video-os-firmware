@@ -5404,10 +5404,10 @@ int handle_ml_menu_touch(struct event * event)
     int button_code = event->param;
     switch (button_code) {
         case BGMT_TOUCH_1_FINGER:
-#if defined(CONFIG_EOSM)
-            /* The event-object layout used by gui_touch_get_xy() is EOS M
-             * specific; other touchscreens keep their historical Q/Trash
-             * touch mapping until their coordinates are verified. */
+#if defined(CONFIG_EOSM) || defined(CONFIG_70D) || defined(CONFIG_700D)
+            /* EOS M coordinates are verified; 70D/700D use the same DIGIC5 touch
+             * event stream and are enabled here for testing.  Other touchscreens
+             * keep their historical Q/Trash mapping until coordinates are verified. */
             if (menu_renderer && !menu_renderer_refused &&
                 menu_renderer->touch && menu_renderer_drew_last)
             {
