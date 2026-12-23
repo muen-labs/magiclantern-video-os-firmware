@@ -243,29 +243,24 @@ struct canon_ui
     lv_obj_t *quick_button[6];
     lv_obj_t *quick_glyph[6];
     lv_obj_t *quick_name[6];
-    lv_obj_t *quick_close;
-    lv_obj_t *quick_close_glyph;
-    lv_obj_t *quick_action[2];
-    lv_obj_t *quick_action_label[2];
+    lv_obj_t *quick_action[3];
+    lv_obj_t *quick_action_label[3];
 };
 
 static struct canon_ui v;
 static int home_active = 0;
 
 #define QUICK_MODAL_COUNT 6
-#define QUICK_ACTION_COUNT 2
+#define QUICK_ACTION_COUNT 3
 #define QUICK_MODAL_TILE  80
 #define QUICK_MODAL_GAP   44
 #define QUICK_MODAL_X     196
-#define QUICK_MODAL_Y     128
-#define QUICK_MODAL_CLOSE_SIZE 52
-#define QUICK_MODAL_CLOSE_X   (720 - 24 - QUICK_MODAL_CLOSE_SIZE)
-#define QUICK_MODAL_CLOSE_Y   20
-#define QUICK_ACTION_W        196
+#define QUICK_MODAL_Y     118
+#define QUICK_ACTION_W        164
 #define QUICK_ACTION_H        48
-#define QUICK_ACTION_GAP      24
+#define QUICK_ACTION_GAP      18
 #define QUICK_ACTION_X        ((720 - (QUICK_ACTION_COUNT * QUICK_ACTION_W + (QUICK_ACTION_COUNT - 1) * QUICK_ACTION_GAP)) / 2)
-#define QUICK_ACTION_Y        374
+#define QUICK_ACTION_Y        376
 
 struct quick_item
 {
@@ -1854,11 +1849,15 @@ static void quick_modal_update(void)
     }
     for (int j = 0; j < QUICK_ACTION_COUNT; j++)
     {
+        int primary = j == 0; /* Video OS */
         int focused = v.quick_focus == QUICK_MODAL_COUNT + j;
-        uint32_t border = focused ? video_theme_accent() : C_BORDER;
+        set_bg(v.quick_action[j], primary ? video_theme_accent() : C_ROW);
+        uint32_t border = primary ? (focused ? video_theme_light() : C_BORDER)
+                                    : (focused ? video_theme_accent() : C_BORDER);
         lv_obj_set_style_border_color(v.quick_action[j], canon_colour(border), LV_PART_MAIN);
         lv_obj_set_style_border_width(v.quick_action[j], focused ? 3 : 2, LV_PART_MAIN);
-        set_text_colour(v.quick_action_label[j], focused ? C_TEXT_ACTIVE : C_TEXT);
+        set_text_colour(v.quick_action_label[j],
+                        primary ? C_TEXT_ACTIVE : (focused ? C_TEXT_ACTIVE : C_TEXT));
     }
 }
 
@@ -1929,6 +1928,11 @@ static void quick_modal_activate(int i)
         set_quick_modal_mode(0);
         canon_menu_show_ml_settings();
     }
+    else if (i == QUICK_MODAL_COUNT + 2)
+    {
+        set_quick_modal_mode(0);
+        gui_stop_menu();
+    }
 }
 
 void canon_menu_show_quick_modal(void)
@@ -1953,14 +1957,6 @@ int canon_menu_quick_modal_touch(int x, int y)
     if (!v.built || !v.quick_modal) return 0;
     if (v.quick_touch_latched) return 1;
     v.quick_touch_latched = 1;
-
-    if (x >= QUICK_MODAL_CLOSE_X - 6 && x < QUICK_MODAL_CLOSE_X + QUICK_MODAL_CLOSE_SIZE + 6 &&
-        y >= QUICK_MODAL_CLOSE_Y - 6 && y < QUICK_MODAL_CLOSE_Y + QUICK_MODAL_CLOSE_SIZE + 6)
-    {
-        set_quick_modal_mode(0);
-        gui_stop_menu();
-        return 1;
-    }
 
     for (int i = 0; i < QUICK_MODAL_COUNT; i++)
     {
@@ -2126,14 +2122,6 @@ void canon_menu_build(lv_obj_t *screen)
     v.quick = make_box(v.root, C_SCREEN, 0, 0, 720, 480);
     lv_obj_set_style_bg_opa(v.quick, LV_OPA_TRANSP, LV_PART_MAIN);
 
-    v.quick_close = make_box(v.quick, C_SCREEN, QUICK_MODAL_CLOSE_X, QUICK_MODAL_CLOSE_Y,
-                             QUICK_MODAL_CLOSE_SIZE, QUICK_MODAL_CLOSE_SIZE);
-    lv_obj_set_style_radius(v.quick_close, QUICK_MODAL_CLOSE_SIZE / 2, LV_PART_MAIN);
-    lv_obj_set_style_border_width(v.quick_close, 0, LV_PART_MAIN);
-    v.quick_close_glyph = make_label(v.quick_close, &ml_font_sans_28, C_TEXT,
-                                     "\xEF\x80\x8D", 0, 0, 0);
-    quick_center_glyph(v.quick_close_glyph, &ml_font_sans_28, 0xF00D);
-
     for (int i = 0; i < QUICK_MODAL_COUNT; i++)
     {
         int col = i % 3;
@@ -2156,12 +2144,12 @@ void canon_menu_build(lv_obj_t *screen)
         lv_obj_set_style_text_align(v.quick_name[i], LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
     }
 
-    static const char *const action_labels[QUICK_ACTION_COUNT] = { "Video OS", "Settings" };
+    static const char *const action_labels[QUICK_ACTION_COUNT] = { "Video OS", "Settings", "Back" };
     for (int j = 0; j < QUICK_ACTION_COUNT; j++)
     {
         int bx = QUICK_ACTION_X + j * (QUICK_ACTION_W + QUICK_ACTION_GAP);
-        v.quick_action[j] = make_box(v.quick, C_ROW, bx, QUICK_ACTION_Y,
-                                     QUICK_ACTION_W, QUICK_ACTION_H);
+        v.quick_action[j] = make_box(v.quick, j == 0 ? video_theme_accent() : C_ROW,
+                                     bx, QUICK_ACTION_Y, QUICK_ACTION_W, QUICK_ACTION_H);
         lv_obj_set_style_radius(v.quick_action[j], 8, LV_PART_MAIN);
         lv_obj_set_style_border_width(v.quick_action[j], 2, LV_PART_MAIN);
         lv_obj_set_style_border_color(v.quick_action[j], canon_colour(C_BORDER), LV_PART_MAIN);
@@ -2171,7 +2159,7 @@ void canon_menu_build(lv_obj_t *screen)
     }
 
     lv_obj_t *hint = make_label(v.quick, f18, 0xc8c8c8,
-                                "D-pad: choose   SET: toggle / open   BACK: close", 90, 440, 540);
+                                "D-pad: choose   SET: toggle / open   BACK: close", 90, 450, 540);
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
     set_hidden(v.quick, 1);
 
@@ -2294,8 +2282,11 @@ int canon_menu_key(enum menu_renderer_key key)
                 v.quick_focus = row * 3 + col;
             }
             else
-                v.quick_focus = v.quick_focus == QUICK_MODAL_COUNT
-                              ? QUICK_MODAL_COUNT + 1 : QUICK_MODAL_COUNT;
+            {
+                int pos = v.quick_focus - QUICK_MODAL_COUNT;
+                pos = (pos + (left ? QUICK_ACTION_COUNT - 1 : 1)) % QUICK_ACTION_COUNT;
+                v.quick_focus = QUICK_MODAL_COUNT + pos;
+            }
         }
         else if (key == MENU_RENDERER_KEY_UP)
         {
@@ -2303,17 +2294,15 @@ int canon_menu_key(enum menu_renderer_key key)
                 ; /* top row: stay */
             else if (v.quick_focus < QUICK_MODAL_COUNT)
                 v.quick_focus -= 3;
-            else if (v.quick_focus == QUICK_MODAL_COUNT)
-                v.quick_focus = 3;
             else
-                v.quick_focus = 5;
+                v.quick_focus = 3 + (v.quick_focus - QUICK_MODAL_COUNT);
         }
         else if (key == MENU_RENDERER_KEY_DOWN)
         {
             if (v.quick_focus < 3)
                 v.quick_focus += 3;
             else if (v.quick_focus < QUICK_MODAL_COUNT)
-                v.quick_focus = (v.quick_focus % 3 == 2) ? QUICK_MODAL_COUNT + 1 : QUICK_MODAL_COUNT;
+                v.quick_focus = QUICK_MODAL_COUNT + (v.quick_focus % 3);
             /* bottom action buttons: stay */
         }
         else if (key == MENU_RENDERER_KEY_SET)
