@@ -2187,6 +2187,41 @@ int main(int argc, char **argv)
         printf("FAIL: Settings landing action\n");
         failures++;
     }
+
+    /* D-pad-only route: 0 -> right -> SET toggles False color. */
+    renderer->open();
+    set_view(m_movie, NULL, 0);
+    host_overlay_false_color = 0;
+    canon_menu_show_quick_modal();
+    if (!renderer->key(MENU_RENDERER_KEY_RIGHT) ||
+        !renderer->key(MENU_RENDERER_KEY_SET) ||
+        host_overlay_false_color != 1 || !canon_menu_quick_modal_active())
+    {
+        printf("FAIL: D-pad toggle route\n");
+        failures++;
+    }
+    /* After focus 1: down -> 4, right -> 5, down -> 7 (Settings), SET. */
+    if (!renderer->key(MENU_RENDERER_KEY_DOWN) ||
+        !renderer->key(MENU_RENDERER_KEY_RIGHT) ||
+        !renderer->key(MENU_RENDERER_KEY_DOWN) ||
+        !renderer->key(MENU_RENDERER_KEY_SET) ||
+        canon_menu_quick_modal_active() || canon_menu_is_active(&view))
+    {
+        printf("FAIL: D-pad Settings route\n");
+        failures++;
+    }
+    /* D-pad Video OS route: 0 -> down -> 3 -> down -> 6 -> SET. */
+    renderer->open();
+    set_view(m_movie, NULL, 0);
+    canon_menu_show_quick_modal();
+    if (!renderer->key(MENU_RENDERER_KEY_DOWN) ||
+        !renderer->key(MENU_RENDERER_KEY_DOWN) ||
+        !renderer->key(MENU_RENDERER_KEY_SET) ||
+        canon_menu_quick_modal_active() || !canon_menu_is_active(&view))
+    {
+        printf("FAIL: D-pad Video OS route\n");
+        failures++;
+    }
     renderer->close();
 
     host_module_info.deinit();
