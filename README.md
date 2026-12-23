@@ -189,6 +189,11 @@ always-on camera HUD capture.
 
 ## What this branch adds
 
+- **Quick landing shortcuts on 700D, 70D and 6D:** in Movie LiveView, **SET**
+  opens the LVGL quick landing and **Trash** opens the normal Video OS home.
+  **Canon requirement:** assign the SET button to **OFF** in Canon Custom
+  Controls (C.Fn III-4). This applies to all three cameras; otherwise Canon
+  handles SET first and the ML shortcut does not receive the press.
 - **camera-style LVGL menu** with seven tabs: Exposure, Look, Recording /
   Media Setup, Audio, Screen, Preferences (wrench), and My Menu.
 - **Two-level tab focus**: the top icon row and the numbered page row never
