@@ -42,6 +42,7 @@ CONFIG_INT("videoos.hud.vu", videoos_hud_vu_mode, 1);
 #define VIDEOOS_TALLY_DEFAULT 0
 #endif
 CONFIG_INT(VIDEOOS_TALLY_ENABLED_KEY, videoos_tally_enabled, VIDEOOS_TALLY_DEFAULT);
+CONFIG_INT("videoos.quick_modal.request", videoos_quick_modal_request, 0);
 
 static int vo70_drawn;
 static int vo70_drawn_y;

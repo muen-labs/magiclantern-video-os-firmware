@@ -5409,7 +5409,8 @@ int handle_ml_menu_touch(struct event * event)
              * event stream and are enabled here for testing.  Other touchscreens
              * keep their historical Q/Trash mapping until coordinates are verified. */
             if (menu_renderer && !menu_renderer_refused &&
-                menu_renderer->touch && menu_renderer_drew_last)
+                menu_renderer->touch &&
+                (menu_renderer_drew_last || menu_renderer->touch_up))
             {
                 int x, y;
                 if (gui_touch_get_xy(event, &x, &y) &&
@@ -5423,6 +5424,9 @@ int handle_ml_menu_touch(struct event * event)
             fake_simple_button(BGMT_TRASH);
             return 0;
         case BGMT_UNTOUCH_1_FINGER:
+            if (menu_renderer && !menu_renderer_refused && menu_renderer->touch_up)
+                menu_renderer->touch_up();
+            return 0;
         case BGMT_UNTOUCH_2_FINGER:
             return 0;
         default:
@@ -6682,6 +6686,13 @@ int handle_ml_menu_erase(struct event *event)
 
         if (gui_state == GUISTATE_IDLE || (gui_menu_shown() && !beta_should_warn()))
         {
+#if defined(FEATURE_VIDEOOS_HUD_NATIVE)
+            /* Trash becomes the landing shortcut from Movie LiveView.
+             * The next lvgl_ui_open() consumes this request after its first
+             * build and shows the quick landing instead of the home page. */
+            if (!gui_menu_shown() && lv && is_movie_mode())
+                set_config_var("videoos.quick_modal.request", 1);
+#endif
             give_semaphore( gui_sem );
             return 0;
         }

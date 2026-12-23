@@ -495,6 +495,10 @@ struct menu_renderer
     // renderer is drawing the menu.  Return 1 to consume the press.
     int  (*touch)(int x, int y);
 
+    // Optional: called on one-finger release while this renderer is drawing
+    // the menu.  Lets touch UI reset per-press latches for repeat touch events.
+    void (*touch_up)(void);
+
     // Optional.  Called for a normalised key press while the menu is open.
     // Return non-zero when the renderer consumed it; menu.c then requests a
     // redraw and does not apply the key to the classic menu selection.

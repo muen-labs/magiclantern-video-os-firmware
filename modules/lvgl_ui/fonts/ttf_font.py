@@ -49,6 +49,13 @@ SYMBOLS = [
     0xF26C,  # FontAwesome tv: Monitoring tab
     0xF0AD,  # FontAwesome wrench: Preferences tab
     0xF005,  # FontAwesome star: My Menu tab
+    0xE589,  # Lucide columns-4: quick overlay, custom zebra glyph
+    0xE468,  # Lucide user-round: quick overlay, custom half-filled false color
+    0xE29E,  # Lucide focus: quick overlay
+    0xE7C8,  # Lucide chart-radar: quick overlay
+    0xE2A3,  # Lucide chart-column: quick overlay
+    0xE60D,  # Lucide chart-spline: quick overlay
+    0xF00D,  # FontAwesome times: quick overlay close X
 ]
 SYMBOLS = sorted(set(SYMBOLS))
 ASCII = list(range(0x20, 0x7F))

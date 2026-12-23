@@ -728,6 +728,10 @@ void config_save(void)
     host_config_saves++;
 }
 
+void menu_redraw(void)
+{
+}
+
 int menu_set_value_from_script(const char *menu, const char *entry, int value)
 {
     if (strcmp(menu, "RAW video") == 0 && strcmp(entry, "Aspect ratio") == 0) host_real_aspect = value;
@@ -2157,6 +2161,33 @@ int main(int argc, char **argv)
             failures++;
         }
     }
+
+    /* Shared quick landing reached by Trash on 700D/70D/6D. */
+    renderer->open();
+    set_view(m_movie, NULL, 0);
+    menu_set_value_from_script("Overlay", "Zebras", 1);
+    menu_set_value_from_script("Overlay", "Focus Peak", 1);
+    canon_menu_show_quick_modal();
+    if (!canon_menu_quick_modal_active())
+    {
+        printf("FAIL: shared quick landing did not open\n");
+        failures++;
+    }
+    frame(dir, "60_shared_quick_landing", 1, 0);
+    if (!renderer->touch(250, 398) || canon_menu_quick_modal_active() ||
+        !canon_menu_is_active(&view))
+    {
+        printf("FAIL: Video OS landing action\n");
+        failures++;
+    }
+    canon_menu_show_quick_modal();
+    if (!renderer->touch(450, 398) || canon_menu_quick_modal_active() ||
+        canon_menu_is_active(&view))
+    {
+        printf("FAIL: Settings landing action\n");
+        failures++;
+    }
+    renderer->close();
 
     host_module_info.deinit();
     if (renderer != NULL)
