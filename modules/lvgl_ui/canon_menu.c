@@ -255,12 +255,26 @@ static int home_active = 0;
 #define QUICK_MODAL_TILE  80
 #define QUICK_MODAL_GAP   44
 #define QUICK_MODAL_X     196
-#define QUICK_MODAL_Y     104
-#define QUICK_ACTION_W        80
-#define QUICK_ACTION_H        80
-#define QUICK_ACTION_GAP      44
-#define QUICK_ACTION_X        ((720 - (QUICK_ACTION_COUNT * QUICK_ACTION_W + (QUICK_ACTION_COUNT - 1) * QUICK_ACTION_GAP)) / 2)
-#define QUICK_ACTION_Y        350
+#define QUICK_MODAL_Y     118
+#define QUICK_ACTION_W        164
+#define QUICK_ACTION_H        48
+#define QUICK_ACTION_GAP      18
+#define QUICK_ACTION_SQUARE   48
+#define QUICK_ACTION_TOTAL_W  (QUICK_ACTION_W + (QUICK_ACTION_COUNT - 1) * (QUICK_ACTION_SQUARE + QUICK_ACTION_GAP))
+#define QUICK_ACTION_X        ((720 - QUICK_ACTION_TOTAL_W) / 2)
+
+static int quick_action_x(int j)
+{
+    if (j == 0) return QUICK_ACTION_X;
+    return QUICK_ACTION_X + QUICK_ACTION_W + QUICK_ACTION_GAP
+         + (j - 1) * (QUICK_ACTION_SQUARE + QUICK_ACTION_GAP);
+}
+
+static int quick_action_w(int j)
+{
+    return j == 0 ? QUICK_ACTION_W : QUICK_ACTION_SQUARE;
+}
+#define QUICK_ACTION_Y        376
 
 struct quick_item
 {
@@ -1981,8 +1995,9 @@ int canon_menu_quick_modal_touch(int x, int y)
     }
     for (int j = 0; j < QUICK_ACTION_COUNT; j++)
     {
-        int bx = QUICK_ACTION_X + j * (QUICK_ACTION_W + QUICK_ACTION_GAP);
-        if (x >= bx - 6 && x < bx + QUICK_ACTION_W + 6 &&
+        int bx = quick_action_x(j);
+        int bw = quick_action_w(j);
+        if (x >= bx - 6 && x < bx + bw + 6 &&
             y >= QUICK_ACTION_Y - 6 && y < QUICK_ACTION_Y + QUICK_ACTION_H + 6)
         {
             v.quick_focus = QUICK_MODAL_COUNT + j;
@@ -2155,16 +2170,14 @@ void canon_menu_build(lv_obj_t *screen)
     };
     for (int j = 0; j < QUICK_ACTION_COUNT; j++)
     {
-        int bx = QUICK_ACTION_X + j * (QUICK_ACTION_W + QUICK_ACTION_GAP);
+        int bx = quick_action_x(j);
+        int bw = quick_action_w(j);
         v.quick_action[j] = make_box(v.quick, C_ROW, bx, QUICK_ACTION_Y,
-                                     QUICK_ACTION_W, QUICK_ACTION_H);
-        lv_obj_set_style_radius(v.quick_action[j], 14, LV_PART_MAIN);
+                                     bw, QUICK_ACTION_H);
+        lv_obj_set_style_radius(v.quick_action[j], 8, LV_PART_MAIN);
         lv_obj_set_style_border_width(v.quick_action[j], 2, LV_PART_MAIN);
         lv_obj_set_style_border_color(v.quick_action[j], canon_colour(C_BORDER), LV_PART_MAIN);
-        /* Video OS icon+text uses the smaller label so both fit in its 80px
-         * square.  The icon-only buttons use the larger glyph size. */
-        const lv_font_t *label_font = j == 0 ? &ml_font_sans_14 : &ml_font_sans_24;
-        v.quick_action_label[j] = make_label(v.quick_action[j], label_font, C_TEXT,
+        v.quick_action_label[j] = make_label(v.quick_action[j], &ml_font_sans_20, C_TEXT,
                                              action_labels[j], 0, 0, 0);
         lv_obj_center(v.quick_action_label[j]);
     }

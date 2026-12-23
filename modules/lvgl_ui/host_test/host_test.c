@@ -2174,14 +2174,14 @@ int main(int argc, char **argv)
         failures++;
     }
     frame(dir, "60_shared_quick_landing", 1, 0);
-    if (!renderer->touch(236, 398) || canon_menu_quick_modal_active() ||
+    if (!renderer->touch(294, 398) || canon_menu_quick_modal_active() ||
         !canon_menu_is_active(&view))
     {
         printf("FAIL: Video OS landing action\n");
         failures++;
     }
     canon_menu_show_quick_modal();
-    if (!renderer->touch(360, 398) || canon_menu_quick_modal_active() ||
+    if (!renderer->touch(418, 398) || canon_menu_quick_modal_active() ||
         canon_menu_is_active(&view))
     {
         printf("FAIL: Settings landing action\n");
