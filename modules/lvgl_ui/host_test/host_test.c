@@ -664,6 +664,10 @@ void config_save(void)
     host_config_saves++;
 }
 
+void menu_redraw(void)
+{
+}
+
 int menu_set_value_from_script(const char *menu, const char *entry, int value)
 {
     if (strcmp(menu, "RAW video") == 0 && strcmp(entry, "Aspect ratio") == 0) host_real_aspect = value;
@@ -1990,6 +1994,22 @@ int main(int argc, char **argv)
             failures++;
         }
     }
+
+    /* Current EOS M quick-overlay modal: a saved LVGL host-test render
+     * used by the README. */
+    renderer->open();
+    set_view(m_movie, NULL, 0);
+    menu_set_value_from_script("Overlay", "Zebras", 1);
+    menu_set_value_from_script("Overlay", "Focus Peak", 1);
+    frame(dir, "eosm_canon_home", 1, 0);
+    canon_menu_show_quick_modal();
+    if (!canon_menu_quick_modal_active())
+    {
+        printf("FAIL: EOS M quick modal did not open\n");
+        failures++;
+    }
+    frame(dir, "eosm_quick_overlay_modal", 0, 0);
+    renderer->close();
 
     host_module_info.deinit();
     if (renderer != NULL)

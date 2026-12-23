@@ -1,4 +1,4 @@
-# Video OS for Canon EOS 70D and EOS 6D — independent project
+# Video OS for Canon EOS 70D, EOS 6D and EOS M — independent project
 
 > [!IMPORTANT]
 > **NOT ASSOCIATED WITH MAGIC LANTERN.** This is an independent,
@@ -10,9 +10,10 @@
 > your own risk. See [DISCLAIMER.md](DISCLAIMER.md).
 
 This is an independent, work-in-progress fork of the GPL-licensed Magic
-Lantern codebase for the **Canon EOS 70D** (firmware 1.1.2) and **EOS 6D**
-(firmware 1.1.6). It adds a Canon-style, seven-tab LVGL settings menu and
-connects the monitoring controls to real Magic Lantern settings.
+Lantern codebase for the **Canon EOS 70D** (firmware 1.1.2), **EOS 6D**
+(firmware 1.1.6), and the experimental **EOS M** app HUD. It adds a
+Canon-style, seven-tab LVGL settings menu and connects the monitoring controls
+to real Magic Lantern settings.
 
 [![Buy me a coffee — link placeholder](https://img.shields.io/badge/Buy%20me%20a%20coffee-link%20placeholder-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](#support-this-project)
 
@@ -24,6 +25,11 @@ connects the monitoring controls to real Magic Lantern settings.
 > their previews were not usable; the shipped readout is the normal
 > **3:2 Open Gate / 3x3** baseline. Built and LVGL host-tested in both 70D
 > and 6D modes. See [CANON-VIDEO-MENU-6D.md](CANON-VIDEO-MENU-6D.md).
+>
+> **EOS M app HUD branch — 2026-12-23.** This branch also includes the
+> experimental EOS M app HUD: three right-side circular controls, a
+> long-press-SET VideoOS menu shortcut, a 12 px top/left/right red tally
+> frame and a six-toggle LVGL quick-overlay modal.
 
 ## Why this project exists
 
@@ -75,6 +81,21 @@ Prototype: [muen-dev/magiclantern-video-os-design](https://github.com/muen-dev/m
 Detailed build notes: [CANON-VIDEO-MENU.md](CANON-VIDEO-MENU.md)
 
 ## Screenshots
+
+### EOS M — six-overlay quick-control modal
+
+![EOS M quick-overlay modal on camera](docs/images/eosm-overlay-modal-camera.png)
+
+Camera photo of the EOS M modal test build. The final pass centered the
+six Lucide icons, made False Color a half-filled user-round glyph, and
+gave Zebra its custom 45-degree internal stripes.
+
+![EOS M quick-overlay modal — final LVGL host-test render](docs/images/eosm-overlay-modal-host.png)
+
+Current LVGL host-test render of the same modal: 80 px buttons, 44 px
+spacing, labels underneath, and an explicit borderless close X at the top
+right. The modal has an opaque background because ML overlay renderers are
+inactive while the menu state is open.
 
 ### Cropmark guides — rendered preview
 
