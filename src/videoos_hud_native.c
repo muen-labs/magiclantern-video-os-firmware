@@ -66,10 +66,16 @@ void videoos_hud_native_write_speed_update(int speed_x100, int fits)
 
 static int vo70_active(void)
 {
-    /* Canon's Q quick menu is gui_state 9 (GUISTATE_QMENU); hide the whole
-     * native top strip instead of drawing over that menu. */
+    /* 700D/70D expose Canon's Q menu as gui_state 9, but 6D's gui_state is
+     * not equivalent; its boolean UNAVI flag works there.  Using the 700D/
+     * 70D gui_state test on 6D hid the strip in ordinary LiveView. */
+#if defined(CONFIG_6D)
+    return lv && is_movie_mode() && !gui_menu_shown() && !UNAVI &&
+           get_global_draw();
+#else
     return lv && is_movie_mode() && !gui_menu_shown() &&
            gui_state != GUISTATE_QMENU && get_global_draw();
+#endif
 }
 
 int videoos_hud_native_is_active(void)
