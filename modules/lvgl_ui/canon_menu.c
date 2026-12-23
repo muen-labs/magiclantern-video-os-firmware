@@ -245,6 +245,7 @@ struct canon_ui
     lv_obj_t *quick_name[6];
     lv_obj_t *quick_action[3];
     lv_obj_t *quick_action_label[3];
+    lv_obj_t *quick_action_icon;   /* Video OS icon, separate so it can be themed */
 };
 
 static struct canon_ui v;
@@ -1861,18 +1862,18 @@ static void quick_modal_update(void)
     }
     for (int j = 0; j < QUICK_ACTION_COUNT; j++)
     {
-        int primary = j == 0; /* Video OS: theme outline; fill when selected */
+        int primary = j == 0; /* Video OS: fill theme when selected */
         int focused = v.quick_focus == QUICK_MODAL_COUNT + j;
         set_bg(v.quick_action[j],
                primary && focused ? video_theme_accent() : C_ROW);
-        uint32_t border = primary ? video_theme_accent()
-                                  : (focused ? video_theme_accent() : C_BORDER);
+        uint32_t border = focused ? video_theme_accent() : C_BORDER;
         lv_obj_set_style_border_color(v.quick_action[j], canon_colour(border), LV_PART_MAIN);
-        lv_obj_set_style_border_width(v.quick_action[j],
-                                      primary ? 3 : (focused ? 3 : 2), LV_PART_MAIN);
+        lv_obj_set_style_border_width(v.quick_action[j], focused ? 3 : 2, LV_PART_MAIN);
         set_text_colour(v.quick_action_label[j],
-                        primary ? C_TEXT_ACTIVE
-                                : (focused ? C_TEXT_ACTIVE : C_TEXT));
+                        focused ? C_TEXT_ACTIVE : C_TEXT);
+        if (primary)
+            set_text_colour(v.quick_action_icon,
+                            focused ? C_TEXT_ACTIVE : video_theme_accent());
     }
 }
 
@@ -2162,7 +2163,7 @@ void canon_menu_build(lv_obj_t *screen)
 
     static const char *const action_labels[QUICK_ACTION_COUNT] =
     {
-        "\xEF\x80\xBD Video OS",  /* video-camera icon + text */
+        "Video OS",              /* icon is a separate theme-coloured label */
         LV_SYMBOL_SETTINGS " Settings", /* gear icon + text */
         LV_SYMBOL_CLOSE,         /* centered X close icon */
     };
@@ -2175,6 +2176,26 @@ void canon_menu_build(lv_obj_t *screen)
         lv_obj_set_style_radius(v.quick_action[j], 8, LV_PART_MAIN);
         lv_obj_set_style_border_width(v.quick_action[j], 2, LV_PART_MAIN);
         lv_obj_set_style_border_color(v.quick_action[j], canon_colour(C_BORDER), LV_PART_MAIN);
+        if (j == 0)
+        {
+            lv_point_t icon_size, text_size;
+            const lv_font_t *font = &ml_font_sans_20;
+            lv_text_get_size(&icon_size, "\xEF\x80\xBD", font, 0, 0,
+                             LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            lv_text_get_size(&text_size, action_labels[0], font, 0, 0,
+                             LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            int gap = 5;
+            int start_x = (bw - (icon_size.x + gap + text_size.x)) / 2;
+            v.quick_action_icon = make_label(v.quick_action[0], font,
+                                             video_theme_accent(), "\xEF\x80\xBD",
+                                             0, 0, 0);
+            lv_obj_align(v.quick_action_icon, LV_ALIGN_LEFT_MID, start_x, 0);
+            v.quick_action_label[j] = make_label(v.quick_action[0], font, C_TEXT,
+                                                 action_labels[0], 0, 0, 0);
+            lv_obj_align(v.quick_action_label[j], LV_ALIGN_LEFT_MID,
+                         start_x + icon_size.x + gap, 0);
+            continue;
+        }
         v.quick_action_label[j] = make_label(v.quick_action[j], &ml_font_sans_20, C_TEXT,
                                              action_labels[j], 0, 0, 0);
         if (j == QUICK_ACTION_COUNT - 1)
