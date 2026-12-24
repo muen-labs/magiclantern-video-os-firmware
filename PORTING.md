@@ -23,7 +23,7 @@ Video OS is built on Magic Lantern. A camera needs working Magic Lantern support
 ## Licence and naming
 
 - Video OS firmware contributions must stay under **GPL-2.0**. Keep the licence and existing attribution, and make the corresponding source available when you distribute a build. See [COPYING](COPYING) and [CONTRIBUTING.md](CONTRIBUTING.md).
-- Use your own project name for a fork or port. You may say it is based on Video OS or a fork of Video OS and link back here, but do not call the project Video OS or present it as an official release. See [NAMING.md](NAMING.md). The design and content of the Video OS website are separate and are not licensed for reuse.
+- You may use a qualified name such as **Video OS Community Port for EOS [camera]** if the project title and README clearly mark the build as unofficial and not endorsed by this project. Plain **Video OS** is reserved for official releases. See [NAMING.md](NAMING.md). The design and content of the Video OS website are separate and are not licensed for reuse.
 - When sharing a build, link back to this repository and state what changed. A short build/test log helps other people trust and reproduce it.
 
 Questions and build notes are welcome in the [issues](https://github.com/muen-labs/magiclantern-video-os-firmware/issues).
