@@ -103,4 +103,12 @@ Build: `make -C modules/lvgl_ui -j8`, then
 `make -C platform/700D.115 -j8`, `make -C platform/70D.112 -j8` or
 `make -C platform/6D.116 -j8`.
 
-Licence: GPL-2.0. Built on [Magic Lantern](https://magiclantern.fm/).
+## Credits and licences
+
+Video OS is an independent, GPL-2.0 fork of [Magic Lantern](https://magiclantern.fm/).
+Its LVGL settings menu builds on the LVGL menu work by
+[anibarro](https://github.com/anibarro/magiclantern_simplified) and remains
+GPL-2.0 as part of this fork. The LVGL graphics library is MIT licensed; its
+licence is at `modules/lvgl_ui/lvgl/LICENCE.txt` and its copyright notes are at
+`modules/lvgl_ui/lvgl/COPYRIGHTS.md`. Bundled fonts and their notices are in
+`modules/lvgl_ui/fonts/`.
