@@ -88,8 +88,9 @@ Start with [PORTING.md](PORTING.md), then open a
 with your camera model and firmware version. The existing platform folders and
 `modules/lvgl_ui` are the reference for how Video OS is put together.
 
-Community ports should be clearly labelled as unofficial and use their own
-branding. The GPL covers the code, not the Video OS name or logo.
+Community ports are welcome and may call themselves Video OS. If you share
+one, make clear that it is an unofficial community build, not an official
+release. See [NAMING.md](NAMING.md) for the project name policy.
 
 ## More information
 
