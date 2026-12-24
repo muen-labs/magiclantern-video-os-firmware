@@ -1,13 +1,15 @@
 # Video OS name policy
 
-You may call your fork, modified version, or camera port **Video OS**. Names such as **Video OS for EOS [camera model]** are fine too. You do not need separate permission to use the project name.
+The name **Video OS** identifies the firmware releases, documentation, and website maintained by the Video OS project.
 
-If you use the name:
+You may fork and modify the GPL-2.0 firmware and distribute your own builds under your own project name. Please do not use **Video OS** as the name of a fork, port, or modified build. Do not present a community build as an official Video OS release or as endorsed by this project.
 
-- Make it clear that your build is an **unofficial community build**, not an official release from this project.
-- Link back to this repository when practical.
-- Keep the GPL-2.0 licence and attribution notices for the firmware code. See [COPYING](COPYING) and [PORTING.md](PORTING.md).
+You may truthfully describe the relationship, for example:
 
-This permission covers the project name and its use for forks, modified versions, and camera ports. The design and content of the Video OS website are separate and are not licensed for reuse. Canon, EOS, and Magic Lantern names and logos belong to their respective owners.
+- "an independent fork of Video OS"
+- "based on Video OS firmware"
+- "a community port based on Video OS"
 
-The firmware code remains free software under GPL-2.0. You are free to use, modify, and redistribute it under those terms, including building ports for cameras the original maintainers do not own.
+Link back to this repository when practical.
+
+This policy applies only to the Video OS name. It does not reduce any rights granted by GPL-2.0 for the firmware code. The design and content of the Video OS website are separate and are not licensed for reuse. Canon, EOS, and Magic Lantern names and logos belong to their respective owners.

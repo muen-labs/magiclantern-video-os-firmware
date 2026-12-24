@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for offering to help. Read [PORTING.md](https://github.com/muen-labs/magiclantern-video-os-firmware/blob/main/PORTING.md) first, then share a little about your camera and what you want to do. This is a proposal for an unofficial community port, not an official Video OS release. You can call your port Video OS; just make clear that it is unofficial.
+        Thanks for offering to help. Read [PORTING.md](https://github.com/muen-labs/magiclantern-video-os-firmware/blob/main/PORTING.md) first, then share a little about your camera and what you want to do. This is a proposal for an unofficial community port, not an official Video OS release. Community ports should use their own project name and can state that they are based on Video OS.
   - type: input
     id: camera
     attributes:
