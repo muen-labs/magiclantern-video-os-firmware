@@ -1,0 +1,57 @@
+name: Propose a camera port
+description: Offer to port or test Video OS on another Canon EOS camera
+title: "Port: [camera model] [firmware version]"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for offering to help. Read [PORTING.md](https://github.com/muen-labs/magiclantern-video-os-firmware/blob/main/PORTING.md) first, then share a little about your camera and what you want to do. This is a proposal for an unofficial community port, not an official Video OS release.
+  - type: input
+    id: camera
+    attributes:
+      label: Camera model
+      placeholder: e.g. Canon EOS 5D Mark III
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Installed Canon firmware version
+      placeholder: e.g. 1.2.3
+    validations:
+      required: true
+  - type: dropdown
+    id: ml-support
+    attributes:
+      label: Does Magic Lantern currently support this camera and firmware?
+      options:
+        - Yes, I have used Magic Lantern on this camera
+        - Unsure, I need help checking
+        - No, I also want to help with Magic Lantern support
+    validations:
+      required: true
+  - type: checkboxes
+    id: access
+    attributes:
+      label: What can you test or help with?
+      options:
+        - label: I have the camera and can test builds
+        - label: I can build from source
+        - label: I can help with reverse engineering or UI work
+        - label: I can help with documentation or testing instructions
+  - type: textarea
+    id: plan
+    attributes:
+      label: What have you tried, and what do you want to build?
+      description: Include links to Magic Lantern forum threads, branches, known limitations, or the features you want to bring to this camera. Do not paste camera dumps or personal data.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I have read PORTING.md and understand this is an unofficial community port.
+          required: true
+        - label: I agree that my contributions will be licensed under GPL-2.0.
+          required: true

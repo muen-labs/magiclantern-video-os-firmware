@@ -76,6 +76,21 @@ not included.
   needed first.
 - The recording tally defaults to ON on 700D and opt-in on 70D/6D.
 
+## Porting to another camera
+
+Ports are welcome. Video OS is GPL-2.0, so you can fork it and adapt it for a
+camera you own without asking permission first. A new port needs working
+[Magic Lantern](https://magiclantern.fm/) support for that camera and firmware,
+physical access to the camera for testing, and patience for hardware testing.
+
+Start with [PORTING.md](PORTING.md), then open a
+[camera port proposal](https://github.com/muen-labs/magiclantern-video-os-firmware/issues/new?template=port-a-camera.yml)
+with your camera model and firmware version. The existing platform folders and
+`modules/lvgl_ui` are the reference for how Video OS is put together.
+
+Community ports should be clearly labelled as unofficial and use their own
+branding. The GPL covers the code, not the Video OS name or logo.
+
 ## More information
 
 - [Magic Lantern forum — Compiled list of card speeds](https://www.magiclantern.fm/forum/index.php?topic=12630.0)
