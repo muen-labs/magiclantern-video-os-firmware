@@ -118,6 +118,8 @@ static char resbuf[48];
 static char shutterbuf[24];
 static int shutter_fine_offset;
 
+#define QUICK_MODAL_COUNT 7
+
 struct canon_ui
 {
     int built;
@@ -169,16 +171,16 @@ struct canon_ui
     lv_obj_t *g43, *g169, *g239;
     lv_obj_t *g43_label, *g169_label, *g239_label;
 
-    /* LVGL quick-overlay modal (six toggles).  It is shown in place of the
+    /* LVGL quick-overlay modal (seven toggles).  It is shown in place of the
      * menu chrome over the LiveView, using the same transparent-overlay path
      * as the cropmarks preview, so Canon's AF box cannot erase it. */
     int quick_modal;
     int quick_focus;
     int quick_touch_latched;
     lv_obj_t *quick;
-    lv_obj_t *quick_button[6];
-    lv_obj_t *quick_glyph[6];
-    lv_obj_t *quick_name[6];
+    lv_obj_t *quick_button[QUICK_MODAL_COUNT];
+    lv_obj_t *quick_glyph[QUICK_MODAL_COUNT];
+    lv_obj_t *quick_name[QUICK_MODAL_COUNT];
     lv_obj_t *quick_close;
     lv_obj_t *quick_close_glyph;
 };
@@ -186,10 +188,10 @@ struct canon_ui
 static struct canon_ui v;
 static int home_active = 0;
 
-#define QUICK_MODAL_COUNT 6
 #define QUICK_MODAL_TILE  80
 #define QUICK_MODAL_GAP   44
-#define QUICK_MODAL_X     196
+#define QUICK_MODAL_TOP_COUNT    4
+#define QUICK_MODAL_BOTTOM_COUNT 3
 #define QUICK_MODAL_Y     128
 #define QUICK_MODAL_CLOSE_SIZE 52
 #define QUICK_MODAL_CLOSE_X   (720 - 24 - QUICK_MODAL_CLOSE_SIZE)
@@ -209,10 +211,23 @@ static const struct quick_item quick_items[QUICK_MODAL_COUNT] =
     { "zebras",      "Zebras",       "Zebra",        "\xEE\x96\x89", 0xE589 },
     { "falseColor",  "False color",  "False color",  "\xEE\x91\xA8", 0xE468 },
     { "focusPeak",   "Focus Peak",   "Focus peak",   "\xEE\x8A\x9E", 0xE29E },
+    { "magicZoom",   "Magic Zoom",   "Magic Zoom",   "\xEE\x86\xB6", 0xE1B6 },
     { "vectorscope", "Vectorscope",  "Vectorscope",  "\xEE\x9F\x88", 0xE7C8 },
     { "histogram",   "Histogram",    "Histogram",    "\xEE\x8A\xA3", 0xE2A3 },
     { "waveform",    "Waveform",     "Waveform",     "\xEE\x98\x8D", 0xE60D },
 };
+
+/* Four tiles in the top row, three in the bottom row.  The second row is
+ * centred under the first, leaving no empty slot and keeping 44 px gaps. */
+static void quick_modal_box(int i, int *bx, int *by)
+{
+    int top = (i < QUICK_MODAL_TOP_COUNT);
+    int cols = top ? QUICK_MODAL_TOP_COUNT : QUICK_MODAL_BOTTOM_COUNT;
+    int col = top ? i : i - QUICK_MODAL_TOP_COUNT;
+    int row_w = cols * QUICK_MODAL_TILE + (cols - 1) * QUICK_MODAL_GAP;
+    *bx = (720 - row_w) / 2 + col * (QUICK_MODAL_TILE + QUICK_MODAL_GAP);
+    *by = QUICK_MODAL_Y + (top ? 0 : QUICK_MODAL_TILE + QUICK_MODAL_GAP);
+}
 
 static lv_color_t canon_colour(uint32_t rgb)
 {
@@ -1380,7 +1395,15 @@ static void quick_modal_update(void)
 static void quick_modal_toggle(int i)
 {
     if (i < 0 || i >= QUICK_MODAL_COUNT) return;
-    overlay_toggle_write(quick_items[i].id, !quick_modal_value(i));
+    int on = !quick_modal_value(i);
+    int written = overlay_toggle_write(quick_items[i].id, on);
+    if (written == 1 && on && strcmp(quick_items[i].id, "magicZoom") == 0)
+    {
+        /* EOS M has no Zoom In button.  Make the quick tile immediately
+         * useful by selecting the trigger that needs no focus-reporting lens.
+         * The full Overlay -> Magic Zoom page can still choose another mode. */
+        menu_set_value_from_script("Magic Zoom", "Trigger mode", 4);
+    }
     quick_modal_update();
 }
 
@@ -1455,10 +1478,8 @@ int canon_menu_quick_modal_touch(int x, int y)
 
     for (int i = 0; i < QUICK_MODAL_COUNT; i++)
     {
-        int col = i % 3;
-        int row = i / 3;
-        int bx = QUICK_MODAL_X + col * (QUICK_MODAL_TILE + QUICK_MODAL_GAP);
-        int by = QUICK_MODAL_Y + row * (QUICK_MODAL_TILE + QUICK_MODAL_GAP);
+        int bx, by;
+        quick_modal_box(i, &bx, &by);
         int px = x - (bx + QUICK_MODAL_TILE / 2);
         int py = y - (by + QUICK_MODAL_TILE / 2);
         /* Round hit area, with 6px extra radius for a finger; the label
@@ -1606,7 +1627,7 @@ void canon_menu_build(lv_obj_t *screen)
     set_hidden(v.g239_label, 1);
     set_hidden(v.preview, 1);
 
-    /* Real LVGL modal for the six overlay toggles.  This is drawn by the
+    /* Real LVGL modal for the seven overlay toggles.  This is drawn by the
      * menu renderer while Canon's AF box is inactive (not a BMP overlay that
      * can be erased by the face tracker).  The root is transparent so
      * LiveView shows through; no title or scanline backdrop. */
@@ -1623,10 +1644,8 @@ void canon_menu_build(lv_obj_t *screen)
 
     for (int i = 0; i < QUICK_MODAL_COUNT; i++)
     {
-        int col = i % 3;
-        int row = i / 3;
-        int bx = QUICK_MODAL_X + col * (QUICK_MODAL_TILE + QUICK_MODAL_GAP);
-        int by = QUICK_MODAL_Y + row * (QUICK_MODAL_TILE + QUICK_MODAL_GAP);
+        int bx, by;
+        quick_modal_box(i, &bx, &by);
 
         v.quick_button[i] = make_box(v.quick, C_SCREEN, bx, by,
                                      QUICK_MODAL_TILE, QUICK_MODAL_TILE);
@@ -1643,7 +1662,7 @@ void canon_menu_build(lv_obj_t *screen)
         lv_obj_set_style_text_align(v.quick_name[i], LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
     }
     lv_obj_t *hint = make_label(v.quick, f18, 0xc8c8c8,
-                                "SET: toggle   BACK / outside tap: close", 150, 440, 420);
+                                "SET: toggle   HALF-SHUTTER / X: close", 150, 440, 420);
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
     set_hidden(v.quick, 1);
 
@@ -1748,12 +1767,27 @@ int canon_menu_key(enum menu_renderer_key key)
 
     if (v.quick_modal)
     {
-        if (key == MENU_RENDERER_KEY_LEFT)
-            v.quick_focus = (v.quick_focus + QUICK_MODAL_COUNT - 1) % QUICK_MODAL_COUNT;
-        else if (key == MENU_RENDERER_KEY_RIGHT)
-            v.quick_focus = (v.quick_focus + 1) % QUICK_MODAL_COUNT;
-        else if (key == MENU_RENDERER_KEY_UP || key == MENU_RENDERER_KEY_DOWN)
-            v.quick_focus = (v.quick_focus + 3) % QUICK_MODAL_COUNT;
+        if (key == MENU_RENDERER_KEY_LEFT || key == MENU_RENDERER_KEY_RIGHT)
+        {
+            int top = (v.quick_focus < QUICK_MODAL_TOP_COUNT);
+            int base = top ? 0 : QUICK_MODAL_TOP_COUNT;
+            int count = top ? QUICK_MODAL_TOP_COUNT : QUICK_MODAL_BOTTOM_COUNT;
+            int col = v.quick_focus - base;
+            col = (col + (key == MENU_RENDERER_KEY_RIGHT ? 1 : count - 1)) % count;
+            v.quick_focus = base + col;
+        }
+        else if (key == MENU_RENDERER_KEY_UP)
+        {
+            if (v.quick_focus >= QUICK_MODAL_TOP_COUNT)
+                v.quick_focus -= QUICK_MODAL_TOP_COUNT;
+        }
+        else if (key == MENU_RENDERER_KEY_DOWN)
+        {
+            if (v.quick_focus < QUICK_MODAL_TOP_COUNT)
+                v.quick_focus = QUICK_MODAL_TOP_COUNT +
+                    (v.quick_focus < QUICK_MODAL_BOTTOM_COUNT
+                        ? v.quick_focus : QUICK_MODAL_BOTTOM_COUNT - 1);
+        }
         else if (key == MENU_RENDERER_KEY_SET)
             quick_modal_toggle(v.quick_focus);
         else if (key == MENU_RENDERER_KEY_BACK)

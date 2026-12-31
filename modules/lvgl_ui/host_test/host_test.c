@@ -625,7 +625,8 @@ static int host_overlay_global_draw = 3, host_overlay_zebras = 0;
 static int host_overlay_zebra_over = 99, host_overlay_zebra_under = 0;
 static int host_overlay_zebra_space = 0, host_overlay_zebra_rec = 0;
 static int host_overlay_focus_peak = 0, host_overlay_focus_threshold = 5;
-static int host_overlay_magic_zoom = 0, host_overlay_ghost = 0, host_overlay_level = 0;
+static int host_overlay_magic_zoom = 0, host_overlay_magic_zoom_trigger = 3;
+static int host_overlay_ghost = 0, host_overlay_level = 0;
 static int host_overlay_false_color = 0, host_overlay_histogram = 0, host_overlay_histogram_type = 0;
 static int host_overlay_waveform = 0, host_overlay_waveform_size = 0;
 static int host_overlay_vectorscope = 0, host_overlay_spotmeter = 0;
@@ -685,6 +686,7 @@ int menu_set_value_from_script(const char *menu, const char *entry, int value)
     else if (strcmp(menu, "Overlay") == 0 && strcmp(entry, "Waveform") == 0) host_overlay_waveform = value;
     else if (strcmp(menu, "Overlay") == 0 && strcmp(entry, "Vectorscope") == 0) host_overlay_vectorscope = value;
     else if (strcmp(menu, "Overlay") == 0 && strcmp(entry, "Spotmeter") == 0) host_overlay_spotmeter = value;
+    else if (strcmp(menu, "Magic Zoom") == 0 && strcmp(entry, "Trigger mode") == 0) host_overlay_magic_zoom_trigger = value;
     else if (strcmp(menu, "Zebras") == 0 && strcmp(entry, "Overexposure") == 0) host_overlay_zebra_over = value;
     else if (strcmp(menu, "Zebras") == 0 && strcmp(entry, "Underexposure") == 0) host_overlay_zebra_under = value;
     else if (strcmp(menu, "Zebras") == 0 && strcmp(entry, "Color Space") == 0) host_overlay_zebra_space = value;
@@ -733,6 +735,7 @@ int menu_get_value_from_script(const char *menu, const char *entry)
     if (strcmp(menu, "Overlay") == 0 && strcmp(entry, "Waveform") == 0) return host_overlay_waveform;
     if (strcmp(menu, "Overlay") == 0 && strcmp(entry, "Vectorscope") == 0) return host_overlay_vectorscope;
     if (strcmp(menu, "Overlay") == 0 && strcmp(entry, "Spotmeter") == 0) return host_overlay_spotmeter;
+    if (strcmp(menu, "Magic Zoom") == 0 && strcmp(entry, "Trigger mode") == 0) return host_overlay_magic_zoom_trigger;
     if (strcmp(menu, "Zebras") == 0 && strcmp(entry, "Overexposure") == 0) return host_overlay_zebra_over;
     if (strcmp(menu, "Zebras") == 0 && strcmp(entry, "Underexposure") == 0) return host_overlay_zebra_under;
     if (strcmp(menu, "Zebras") == 0 && strcmp(entry, "Color Space") == 0) return host_overlay_zebra_space;
@@ -2001,11 +2004,30 @@ int main(int argc, char **argv)
     set_view(m_movie, NULL, 0);
     menu_set_value_from_script("Overlay", "Zebras", 1);
     menu_set_value_from_script("Overlay", "Focus Peak", 1);
+    menu_set_value_from_script("Overlay", "Magic Zoom", 0);
+    menu_set_value_from_script("Magic Zoom", "Trigger mode", 3);
     frame(dir, "eosm_canon_home", 1, 0);
     canon_menu_show_quick_modal();
     if (!canon_menu_quick_modal_active())
     {
         printf("FAIL: EOS M quick modal did not open\n");
+        failures++;
+    }
+    /* Magic Zoom is the fourth tile in the top row of the 4+3 layout. */
+    if (renderer->touch == NULL || !renderer->touch(546, 168))
+    {
+        printf("FAIL: EOS M quick modal Magic Zoom tile was not touchable\n");
+        failures++;
+    }
+    if (renderer->touch_up) renderer->touch_up();
+    if (host_overlay_magic_zoom != 1)
+    {
+        printf("FAIL: EOS M quick modal Magic Zoom tile did not enable Magic Zoom\n");
+        failures++;
+    }
+    if (host_overlay_magic_zoom_trigger != 4)
+    {
+        printf("FAIL: EOS M quick modal Magic Zoom did not select Always On\n");
         failures++;
     }
     frame(dir, "eosm_quick_overlay_modal", 0, 0);

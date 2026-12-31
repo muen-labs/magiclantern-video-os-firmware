@@ -29,7 +29,8 @@ to real Magic Lantern settings.
 > This branch also includes the experimental EOS M app HUD: one evenly spaced
 > rail of four right-side circular controls, including a **5×** LiveView focus-zoom toggle, a
 > long-press-Trash VideoOS menu shortcut, a long-press-Q quick-overlay landing,
-> a 12 px top/left/right red tally frame and a six-toggle LVGL quick-overlay modal.
+> a 12 px top/left/right red tally frame and a seven-toggle LVGL quick-overlay modal.
+> Half-press the shutter to return to the HUD from the quick landing or 5× view.
 >
 > **EOS M install and controls:** [EOSM-INSTRUCTIONS.md](EOSM-INSTRUCTIONS.md).
 
@@ -84,15 +85,17 @@ Detailed build notes: [CANON-VIDEO-MENU.md](CANON-VIDEO-MENU.md)
 
 ## Screenshots
 
-### EOS M — six-overlay quick-control modal
+### EOS M — seven-overlay quick-control modal
 
 ![EOS M quick-overlay modal — final LVGL host-test render](docs/images/eosm-overlay-modal-host.png)
 
-LVGL host-test render of the modal: six centered Lucide icons (with a
-half-filled False Color glyph and a custom 45-degree Zebra), 80 px buttons,
-44 px spacing, labels underneath, and an explicit borderless close X at the
-top right. The modal has an opaque background because ML overlay renderers
-are inactive while the menu state is open.
+LVGL host-test render of the modal: seven Lucide icons in a centred 4+3
+layout (with a half-filled False Color glyph, a custom 45-degree Zebra, and a
+zoom-in glyph for Magic Zoom), 80 px buttons, 44 px spacing, labels underneath,
+and an explicit borderless close X at the top right. The modal has an opaque
+background because ML overlay renderers are inactive while the menu state is
+open. Turning Magic Zoom on from this modal also selects Trigger mode Always
+On; close the modal to see the box.
 
 ### Cropmark guides — rendered preview
 

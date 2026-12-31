@@ -3,7 +3,7 @@
  *
  * Four circular buttons on the right side:
  *   Q           - borderless dark button, opens Canon Q
- *   layout-grid - opens the six-icon overlay quick controls
+ *   layout-grid - opens the seven-icon overlay quick controls
  *   settings-2  - opens the ML menu (VideoOS lvgl_ui pages when loaded)
  *   5x          - toggles Canon 5x LiveView magnification for focus
  *
@@ -584,6 +584,25 @@ static void st_toggle_focus_zoom(void)
 
 int stock_tune_handle_event(struct event *event)
 {
+    /* Half-shutter is the deliberate way back to the HUD: close an open ML
+     * menu (the quick landing included), or leave 5x/10x LiveView zoom.
+     * In ordinary 1x LiveView it stays untouched so autofocus and Magic
+     * Zoom's own half-shutter trigger keep their normal behavior. */
+    if (event->param == BGMT_PRESS_HALFSHUTTER)
+    {
+        if (gui_menu_shown())
+        {
+            gui_stop_menu();
+            return 0;
+        }
+        if (is_movie_mode() && !RECORDING && lv && lv_dispsize > 1)
+        {
+            set_lv_zoom(1);
+            lens_display_set_dirty();
+            return 0;
+        }
+    }
+
     if (!st_active())
     {
         st_touch_consumed = 0;
