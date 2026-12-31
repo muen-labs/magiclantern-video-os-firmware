@@ -2006,6 +2006,7 @@ int main(int argc, char **argv)
     menu_set_value_from_script("Overlay", "Focus Peak", 1);
     menu_set_value_from_script("Overlay", "Magic Zoom", 0);
     menu_set_value_from_script("Magic Zoom", "Trigger mode", 3);
+    menu_set_value_from_script("Overlay", "Spotmeter", 0);
     frame(dir, "eosm_canon_home", 1, 0);
     canon_menu_show_quick_modal();
     if (!canon_menu_quick_modal_active())
@@ -2028,6 +2029,18 @@ int main(int argc, char **argv)
     if (host_overlay_magic_zoom_trigger != 4)
     {
         printf("FAIL: EOS M quick modal Magic Zoom did not select Always On\n");
+        failures++;
+    }
+    /* Spotmeter fills the eighth slot, bottom-right in the 4x2 grid. */
+    if (renderer->touch == NULL || !renderer->touch(546, 292))
+    {
+        printf("FAIL: EOS M quick modal Spotmeter tile was not touchable\n");
+        failures++;
+    }
+    if (renderer->touch_up) renderer->touch_up();
+    if (host_overlay_spotmeter != 1)
+    {
+        printf("FAIL: EOS M quick modal Spotmeter tile did not enable Spotmeter\n");
         failures++;
     }
     frame(dir, "eosm_quick_overlay_modal", 0, 0);

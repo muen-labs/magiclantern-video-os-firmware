@@ -118,7 +118,7 @@ static char resbuf[48];
 static char shutterbuf[24];
 static int shutter_fine_offset;
 
-#define QUICK_MODAL_COUNT 7
+#define QUICK_MODAL_COUNT 8
 
 struct canon_ui
 {
@@ -171,9 +171,10 @@ struct canon_ui
     lv_obj_t *g43, *g169, *g239;
     lv_obj_t *g43_label, *g169_label, *g239_label;
 
-    /* LVGL quick-overlay modal (seven toggles).  It is shown in place of the
-     * menu chrome over the LiveView, using the same transparent-overlay path
-     * as the cropmarks preview, so Canon's AF box cannot erase it. */
+    /* LVGL quick-overlay modal (eight toggles in a 4x2 grid).  It is shown in
+     * place of the menu chrome over the LiveView, using the same
+     * transparent-overlay path as the cropmarks preview, so Canon's AF box
+     * cannot erase it. */
     int quick_modal;
     int quick_focus;
     int quick_touch_latched;
@@ -191,7 +192,7 @@ static int home_active = 0;
 #define QUICK_MODAL_TILE  80
 #define QUICK_MODAL_GAP   44
 #define QUICK_MODAL_TOP_COUNT    4
-#define QUICK_MODAL_BOTTOM_COUNT 3
+#define QUICK_MODAL_BOTTOM_COUNT 4
 #define QUICK_MODAL_Y     128
 #define QUICK_MODAL_CLOSE_SIZE 52
 #define QUICK_MODAL_CLOSE_X   (720 - 24 - QUICK_MODAL_CLOSE_SIZE)
@@ -215,10 +216,10 @@ static const struct quick_item quick_items[QUICK_MODAL_COUNT] =
     { "vectorscope", "Vectorscope",  "Vectorscope",  "\xEE\x9F\x88", 0xE7C8 },
     { "histogram",   "Histogram",    "Histogram",    "\xEE\x8A\xA3", 0xE2A3 },
     { "waveform",    "Waveform",     "Waveform",     "\xEE\x98\x8D", 0xE60D },
+    { "spotmeter",   "Spotmeter",    "Spotmeter",    "\xEE\x82\xAC", 0xE0AC },
 };
 
-/* Four tiles in the top row, three in the bottom row.  The second row is
- * centred under the first, leaving no empty slot and keeping 44 px gaps. */
+/* Four tiles in each of two rows, with 44 px gaps and aligned columns. */
 static void quick_modal_box(int i, int *bx, int *by)
 {
     int top = (i < QUICK_MODAL_TOP_COUNT);
@@ -1627,7 +1628,7 @@ void canon_menu_build(lv_obj_t *screen)
     set_hidden(v.g239_label, 1);
     set_hidden(v.preview, 1);
 
-    /* Real LVGL modal for the seven overlay toggles.  This is drawn by the
+    /* Real LVGL modal for the eight overlay toggles.  This is drawn by the
      * menu renderer while Canon's AF box is inactive (not a BMP overlay that
      * can be erased by the face tracker).  The root is transparent so
      * LiveView shows through; no title or scanline backdrop. */

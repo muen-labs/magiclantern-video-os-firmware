@@ -22,7 +22,7 @@ Use the core, symbol file and `lvgl_ui.mo` from the same EOS M release.
 On-camera button:
 
 - **Short Q/SET** — normal SET action.
-- **Long-press Q/SET** — opens the seven-toggle LVGL quick landing.
+- **Long-press Q/SET** — opens the eight-toggle LVGL quick landing.
 - **Short Trash** — normal down/erase action.
 - **Long-press Trash** — opens the normal Video OS menu.
 - **Q** — Back inside Video OS or close the quick landing.
@@ -31,7 +31,7 @@ HUD touch buttons in one evenly spaced vertical rail on the right side (shown
 in Movie LiveView while not recording):
 
 - **Q** (top) — opens Canon's Q screen.
-- **Layout-grid** (second) — opens the seven-toggle quick landing.
+- **Layout-grid** (second) — opens the eight-toggle quick landing.
 - **Settings-2** (third) — opens the Video OS menu.
 - **5x** (bottom) — toggles 5× LiveView magnification for manual focus.
   Tap once for 5× and again to return to normal 1×. The circle turns white
@@ -39,7 +39,9 @@ in Movie LiveView while not recording):
   crop mode. In ML crop modes, the same zoom control can enter or leave the
   mode's zoomed preview, so use it only when you intend that switch.
 
-In the quick landing, tap an overlay tile to toggle it. Press the shutter
+The quick landing is a **4×2 grid**: Zebra, False color, Focus peak and Magic
+Zoom on top; Vectorscope, Histogram, Waveform and Spotmeter below. Tap an
+overlay tile to toggle it. Press the shutter
 **halfway**, tap the top-right **X**, or press **Q/BACK** to close it and return
 to the HUD. You can also use the D-pad: **SET** toggles the focused overlay.
 

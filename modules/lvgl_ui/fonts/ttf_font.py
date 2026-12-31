@@ -56,6 +56,7 @@ SYMBOLS = [
     0xE7C8,  # Lucide chart-radar: quick overlay modal, Vectorscope
     0xE2A3,  # Lucide chart-column: quick overlay modal, Histogram
     0xE60D,  # Lucide chart-spline: quick overlay modal, Waveform
+    0xE0AC,  # Lucide crosshair: quick overlay modal, Spotmeter
     0xF00D,  # FontAwesome times: quick overlay modal, close button
 ]
 SYMBOLS = sorted(set(SYMBOLS))
