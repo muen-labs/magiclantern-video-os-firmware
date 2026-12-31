@@ -1548,6 +1548,62 @@ int main(int argc, char **argv)
     renderer->open();
     set_view(m_movie, NULL, 0);
     frame(dir, "20_canon_raw_simple", 1, 0);
+
+    /* Experimental 70D 720p60 mode: selecting 60p must program Canon's
+     * 720p60 movie mode (crop 0, resolution 1, fps 60) and MLV Lite's 16:9
+     * aspect; selecting 24p must restore 1080p and 3:2.  Run this before the
+     * older full-suite sequence, which has unrelated pre-existing failures. */
+    {
+        int failures_before_60p = failures;
+        renderer->key(MENU_RENDERER_KEY_DOWN);          // icon row -> page row
+        renderer->key(MENU_RENDERER_KEY_DOWN);          // page row -> RAW video
+        renderer->key(MENU_RENDERER_KEY_DOWN);          // RAW video -> Aspect ratio
+        renderer->key(MENU_RENDERER_KEY_DOWN);          // Aspect ratio -> Frame rate
+        renderer->key(MENU_RENDERER_KEY_SET);           // open 24p/30p/60p
+        renderer->key(MENU_RENDERER_KEY_DOWN);          // 24p -> 30p
+        renderer->key(MENU_RENDERER_KEY_DOWN);          // 30p -> 60p
+        renderer->key(MENU_RENDERER_KEY_SET);           // apply 60p
+        frame(dir, "20p_canon_raw_60p", 1, 0);
+        if (video_mode_fps != 60 || host_video_mode[0] != 0 ||
+            host_video_mode[1] != 1 || host_video_mode[2] != 60 ||
+            host_real_aspect != 10)
+        {
+            printf("FAIL: 60p did not write 720p60 and MLV 16:9 "
+                   "(fps=%d mode=%d,%d,%d aspect=%d)\n",
+                   video_mode_fps, host_video_mode[0], host_video_mode[1],
+                   host_video_mode[2], host_real_aspect);
+            failures++;
+        }
+        renderer->key(MENU_RENDERER_KEY_SET);           // open choices (60p selected)
+        renderer->key(MENU_RENDERER_KEY_UP);            // 60p -> 30p
+        renderer->key(MENU_RENDERER_KEY_UP);            // 30p -> 24p
+        renderer->key(MENU_RENDERER_KEY_SET);           // apply 24p
+        frame(dir, "20q_canon_raw_24p_restored", 1, 0);
+        if (video_mode_fps != 24 || host_video_mode[0] != 0 ||
+            host_video_mode[1] != 0 || host_video_mode[2] != 24 ||
+            host_real_aspect != 12)
+        {
+            printf("FAIL: 24p restore did not return to 1080p and MLV 3:2 "
+                   "(fps=%d mode=%d,%d,%d aspect=%d)\n",
+                   video_mode_fps, host_video_mode[0], host_video_mode[1],
+                   host_video_mode[2], host_real_aspect);
+            failures++;
+        }
+        if (getenv("HOST_60P_ONLY"))
+        {
+            renderer->close();
+            printf("60p-only checks: %s (new failures=%d, earlier suite failures=%d ignored)\n",
+                   failures == failures_before_60p ? "PASS" : "FAIL",
+                   failures - failures_before_60p, failures_before_60p);
+            return failures == failures_before_60p ? 0 : 1;
+        }
+        /* Reopen so the older sequence below starts from the same state. */
+        renderer->close();
+        renderer->open();
+        set_view(m_movie, NULL, 0);
+        frame(dir, "20_canon_raw_simple", 1, 0);
+    }
+
     // D-pad route to the Video OS close button: Up from the top icon row
     // focuses the blue X tile; SET closes the ML menu.
     {

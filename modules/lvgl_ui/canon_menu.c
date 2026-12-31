@@ -426,20 +426,49 @@ PROP_HANDLER(PROP_VIDEO_MODE)
 }
 #endif
 
-/* Canon's movie-mode property: buf[2] is fps on DIGIC V.  Change only that
- * byte, preserving crop/resolution/GOP etc.  This is the same property the
- * camera's own Movie menu writes.  Do not touch it during any recording. */
+/* Apply a real mlv_lite value through ML's supported menu-script API.  The
+ * submenu created by menu_add_internal("RAW video", ...) is looked up by
+ * that name.  Returns 1 on success; INT_MIN if the menu was not found. */
+static int real_raw_set(const char *entry, int value);
+
+/* Canon's movie-mode property on DIGIC V: buf[0] = crop, buf[1] = resolution
+ * (0 = 1080p, 1 = 720p), buf[2] = fps.  This is the same property the camera's
+ * own Movie menu writes.  Do not touch it during any recording.
+ *
+ * On the 70D, 24p/30p use the normal 1080p 3x3 readout, while 60p is Canon's
+ * 720p 5x3 line-skipped readout.  MLV Lite's aspect is kept in step: 3:2 for
+ * 1080p 24/30p, 16:9 for 720p60. */
 static int set_movie_fps(int fps)
 {
-    if (fps != 24 && fps != 30) return 0;
+    if (fps != 24 && fps != 30 && fps != 60) return 0;
+    if (fps == 60 && !is_camera("70D", "1.1.2")) return 0;
     if (__recording || __recording_custom) return 0;
     if (movie_mode_cache_len < 3) return 0;
 
     unsigned char buf[32];
     size_t len = movie_mode_cache_len;
     memcpy(buf, movie_mode_cache, len);
+    int is_70d = is_camera("70D", "1.1.2");
+    if (is_70d)
+    {
+        buf[0] = 0;                     /* crop mode off */
+        buf[1] = (fps == 60) ? 1 : 0;   /* 720p for 60p, 1080p otherwise */
+    }
     buf[2] = (unsigned char)fps;
     if (!prop_request_change_wait(PROP_VIDEO_MODE, buf, len, 1000)) return 0;
+
+    if (is_70d)
+    {
+        int aspect_index = (fps == 60) ? 10 : 12; /* 16:9 / 3:2 */
+        if (real_raw_set("Aspect ratio", aspect_index) != 1)
+        {
+            /* Leave the menu's cached mode unchanged if the MLV side fails. */
+            prop_request_change_wait(PROP_VIDEO_MODE, movie_mode_cache, len, 1000);
+            return 0;
+        }
+        int aid = find_value_id("aspect");
+        if (aid >= 0) values[aid] = (fps == 60) ? "16:9" : "3:2";
+    }
     memcpy(movie_mode_cache, buf, len);
     return 1;
 }
@@ -451,6 +480,19 @@ static void sync_fps_value_from_camera(void)
     if (video_mode_fps == 24) values[fid] = "24p";
     else if (video_mode_fps == 25) values[fid] = "25p";
     else if (video_mode_fps == 30) values[fid] = "30p";
+    else if (video_mode_fps == 60) values[fid] = "60p";
+}
+
+static int fps_value_is_60p(void)
+{
+    int fid = find_value_id("fps");
+    return fid >= 0 && strcmp(values[fid], "60p") == 0;
+}
+
+static void sync_aspect_value_from_camera(void)
+{
+    int aid = find_value_id("aspect");
+    if (aid >= 0) values[aid] = fps_value_is_60p() ? "16:9" : "3:2";
 }
 
 static void format_lens_aperture(int raw, char *out, int size)
@@ -661,9 +703,10 @@ static int parse_hundredths(const char *s)
 }
 
 /* Displayed frame = raw width × derived height.  Follow mlv_lite's
- * calc_res_y: floor(w*d/n)+1, clamp to the live vertical max, then align the
- * height for the format (lossless: even; uncompressed: 14→multiple8,
- *12→multiple4,10→even).  The simple path is14-bit lossless open gate3:2. */
+ * calc_res_y, clamp to the live vertical max, then align the height for the
+ * format (lossless: even; uncompressed: 14→multiple8, 12→multiple4,
+ * 10→even).  1080p 24/30p is 3:2 open gate; 720p60 is 5x3 (3 columns binned,
+ * 5 rows covered per sampled line) and therefore needs the 1.67x stretch. */
 static void refresh_resolution_text(void)
 {
     int rid = find_value_id("resolution");
@@ -678,9 +721,22 @@ static void refresh_resolution_text(void)
     int d = colon ? parse_hundredths(colon + 1) : 0;
     if (width <= 0 || n <= 0 || d <= 0) return;
 
-    int height = (width * d) / n + 1;
-    int max_y = canon_max_y();
-    if (height > max_y) height = max_y;
+    int height;
+    if (fps_value_is_60p())
+    {
+        /* mlv_lite: round(w*d/n / (5/3)) + 1 = round(w*d*3/(n*5)) + 1. */
+        int num = width * d * 3;
+        int den = n * 5;
+        height = (num + den / 2) / den + 1;
+        int max_y = 692; /* 720p-class live maximum */
+        if (height > max_y) height = max_y;
+    }
+    else
+    {
+        height = (width * d) / n + 1;
+        int max_y = canon_max_y();
+        if (height > max_y) height = max_y;
+    }
 
     const char *format = qid >= 0 ? values[qid] : "14-bit lossless";
     if (strstr(format, "lossless"))
@@ -785,13 +841,14 @@ static int set_auto_iso_limit(int is_min, const char *label)
     return 0;
 }
 
-/* One-time base profile required for a sensible open-gate screen on70D:
- * aspect3:2 (index12 in the 18-choice aspect list),14-bit lossless
- * (index3), and Preview=Real-time (actual ML order: Auto0, Real-time1). */
+/* One-time base profile required for a sensible open-gate screen on 70D:
+ * aspect 3:2 (index 12) for 1080p 24/30p, or 16:9 (index 10) for 720p60,
+ * 14-bit lossless (index 3), and Preview=Real-time (Auto 0, Real-time 1). */
 static int apply_real_open_gate_defaults(void)
 {
     int ok = 1;
-    if (real_raw_set("Aspect ratio", 12) != 1) ok = 0;
+    int aspect_index = (is_camera("70D", "1.1.2") && fps_value_is_60p()) ? 10 : 12;
+    if (real_raw_set("Aspect ratio", aspect_index) != 1) ok = 0;
     if (real_raw_set("Data format", 3) != 1) ok = 0;
     if (real_raw_set("Preview", 1) != 1) ok = 0;
     return ok;
@@ -1208,13 +1265,26 @@ static void close_options(void)
     v.note_warning = 0;
 }
 
+static int option_locked_for_camera(const canon_row_t *row, const canon_option_t *option)
+{
+    if (option->locked) return 1;
+    if (strcmp(row->id, "fps") == 0 && strcmp(option->label, "60p") == 0 &&
+        !is_camera("70D", "1.1.2"))
+        return 1;
+    return 0;
+}
+
 static void apply_option(const canon_option_t *option)
 {
     const canon_row_t *row = &canon_rows[v.open];
-    if (option->locked)
+    if (option_locked_for_camera(row, option))
     {
-        snprintf(v.note, sizeof(v.note), canon_i18n("Not verified in this build - %s"),
-                 canon_i18n(option->detail[0] ? option->detail : "requires crop_new"));
+        if (strcmp(row->id, "fps") == 0 && strcmp(option->label, "60p") == 0)
+            snprintf(v.note, sizeof(v.note), "%s",
+                     canon_i18n("60p is only available on the 70D in this build."));
+        else
+            snprintf(v.note, sizeof(v.note), canon_i18n("Not verified in this build - %s"),
+                     canon_i18n(option->detail[0] ? option->detail : "requires crop_new"));
         v.note_warning = 1;
         return;
     }
@@ -1391,7 +1461,9 @@ static void apply_option(const canon_option_t *option)
             apply_warning = overlay_warning;
         }
     }
-    if (strcmp(row->id, "resolution") == 0 || strcmp(row->id, "aspect") == 0)
+    if (strcmp(row->id, "resolution") == 0 ||
+        strcmp(row->id, "aspect") == 0 ||
+        strcmp(row->id, "fps") == 0)
         refresh_resolution_text();
     if (strcmp(row->id, "language") == 0)
     {
@@ -1496,7 +1568,7 @@ static void fill_row(int slot, int row_index, int y, int focused)
     const char *shown_value = value ? value : "";
     char shutter_display[32];
     if (strcmp(row->id, "aspect") == 0)
-        shown_value = "3:2 Open Gate";
+        shown_value = fps_value_is_60p() ? "16:9 60p raw" : "3:2 Open Gate";
     if (row->kind == CANON_KIND_STEPPER)
     {
         if (strcmp(row->id, "shutterFineTune") == 0)
@@ -1717,13 +1789,14 @@ static void update_open_choice(void)
         }
         const canon_option_t *option = &options[oi];
         int cursor = oi == v.option_cursor;
+        int option_locked = option_locked_for_camera(row, option);
         int oy = OPTION_Y + i * OPTION_H;
         lv_obj_set_pos(v.option_box[i], OPTION_X, oy);
         set_bg(v.option_box[i], cursor ? C_OPTION_ON : C_OPTION);
         set_text(v.option_label[i], canon_i18n(option->label));
         lv_obj_set_pos(v.option_label[i], 24, 6);
-        set_text_colour(v.option_label[i], option->locked ? C_FAINT : (cursor ? 0xffffff : C_TEXT));
-        if (!option->locked && is_aspect_guide(row))
+        set_text_colour(v.option_label[i], option_locked ? C_FAINT : (cursor ? 0xffffff : C_TEXT));
+        if (!option_locked && is_aspect_guide(row))
         {
             uint32_t gc = guide_colour(option->label);
             if (gc) set_text_colour(v.option_label[i], gc);
@@ -1734,7 +1807,7 @@ static void update_open_choice(void)
             lv_obj_update_layout(v.option_label[i]);
             int label_w = lv_obj_get_width(v.option_label[i]);
             set_text(v.option_detail[i], canon_i18n(option->detail));
-            set_text_colour(v.option_detail[i], option->locked ? C_FAINT : C_DIM);
+            set_text_colour(v.option_detail[i], option_locked ? C_FAINT : C_DIM);
             int detail_x = 24 + label_w + 10;
             int detail_w = OPTION_W - detail_x - 8;
             lv_obj_set_width(v.option_detail[i], detail_w > 20 ? detail_w : 20);
@@ -2059,6 +2132,7 @@ void canon_menu_build(lv_obj_t *screen)
         if (rid >= 0) values[rid] = "1824 \xC3\x97 1216";
     }
     sync_fps_value_from_camera();
+    sync_aspect_value_from_camera();
     refresh_resolution_text();
     apply_real_open_gate_defaults();
     sync_overlay_values_from_camera();

@@ -68,11 +68,15 @@ The 700D and 70D support touch; the 6D uses the D-pad.
   settings.
 
 The capture baseline is **3:2 Open Gate / 3×3 MLV**. Crop Mood and 1×3 UHD are
-not included.
+not included. On the **70D only**, an experimental 60p option switches to
+Canon's native 720p60 5×3 readout (16:9 raw, 1832 × 616-class, needs a 1.67×
+vertical stretch in post); it is not yet validated on a physical 70D.
 
 ## Limitations
 
 - 700D is experimental; use 3:2 Open Gate / 3×3 only.
+- 70D experimental 60p: 720p line-skipped raw only, needs a fast card/overclock
+  and a 1.67× vertical stretch in post; real camera test still pending.
 - Some prototype rows are not wired to camera settings; use stock ML menus for
   those.
 - Cropmark drawing has been intermittent on the 70D; a half-shutter press may be
