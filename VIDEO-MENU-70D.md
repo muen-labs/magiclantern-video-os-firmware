@@ -55,45 +55,13 @@ presentation state. Use the stock ML menus for those unwired settings.
 
 **Recording → RAW VIDEO** is now a compact four-row page in this order:
 **RAW video** enable/disable, **Aspect ratio** (read-only: white `3:2 Open
-Gate` with gray `1832 × 1222`, or `16:9 60p raw` with the 720p60 raster), **Frame rate** (select 24p, 30p or 60p), and
+Gate` with gray `1832 × 1222`), **Frame rate** (select 24p or 30p), and
 **Data format**. The separate Frame, Resolution, Quality and Sensor Mode
 rows are gone. The readout uses ML's height formula
 and data-format alignment. There is no separate ADVANCED RAW page. Recording
 has four pages: RAW VIDEO, AUX, MLV Advanced and Movie Tools.
 
 ![RAW video as row1; 3:2 Open Gate with gray dimensions as the focused second row](docs/images/open-gate-focus.png)
-
-### Experimental 70D 720p60 mode (camera test pending)
-
-The 70D has no usable 1080p60 MLV path, but Canon's native **720p60** movie
-mode (the 5×3 line-skipped/column-binned readout) is exposed as an
-experimental **Frame rate → 60p** choice. It is selectable only on the 70D
-(firmware 1.1.2); on the 700D, 6D and EOS M the `60p` option remains locked.
-The stable 3:2 24p/30p baseline is unchanged.
-
-- **60p** writes `PROP_VIDEO_MODE` as crop off (`buf[0] = 0`),
-  resolution 720p (`buf[1] = 1`), fps 60 (`buf[2] = 60`), then sets MLV
-  Lite **Aspect ratio = 16:9** (index 10). The Aspect ratio row shows
-  `16:9 60p raw` and the gray hint shows the derived raster.
-- **24p / 30p** restore crop off, resolution 1080p (`buf[1] = 0`), and MLV
-  Lite **Aspect ratio = 3:2** (index 12). If the MLV aspect change fails after
-  the Canon property write, the old `PROP_VIDEO_MODE` is written back and the
-  menu does not update its cached mode.
-- At 1832×16:9 the derived height is **1832 × 618** for 14-bit lossless and
-  **1832 × 616** for the 10-bit uncompressed class. This is the native 720p60
-  5×3 readout: 3 columns binned and 5 rows covered per sampled line, so the
-  image needs a **1.67× (3/5) vertical stretch in post** to restore geometry.
-- Approximate stream is **~60 MB/s at 14-bit lossless**. Use a fast card;
-  SD overclock may be required. Sustained recording has not been tested on a
-  physical 70D yet (no 70D attached during this build). The host test verifies
-  the property bytes and aspect index; the first camera test should confirm
-  Canon switches to 1280×720 60p, the MLV raster, 59.94 fps playback after
-  stretch, and that no ERR70/buffer-full occurs.
-
-Host test frames `20p_canon_raw_60p` and `20q_canon_raw_24p_restored` cover
-selecting 60p and switching back to 24p. The focused run
-(`HOST_60P_ONLY=1`) passes; the older full-suite failures are unrelated and
-unchanged.
 
 **Screen** (monitor icon; previously titled Monitoring) has three pages.
 Page1 is **CROPMARKS** and mirrors stock ML: a **Cropmarks** master toggle,
@@ -513,18 +481,17 @@ The RAW video choices are no longer all mock:
 
 - On first Canon-screen build the module calls ML's supported
   `menu_set_value_from_script("RAW video", ...)` to set `Aspect ratio = 12`
-  (3:2), or `Aspect ratio = 10` (16:9) when the 70D is already in 60p;
-  `Data format = 3` (14-bit lossless), and `Preview = 1` (Real-time).
+  (3:2), `Data format = 3` (14-bit lossless), and `Preview = 1` (Real-time).
 - Changing **Aspect ratio / Data format / Preview** on the merged RAW page or AUX
   page makes the same real call, mapped to actual ML option indices.
 - Toggling **RAW video** calls `menu_set_value_from_script("Movie", "RAW video",
   1/0)`.
 - Resolution/fine-tune remains whatever the camera already has (on this card:
-  preset 1920 with fine −88 = 1832). Sensor mode remains fixed. The **Frame
-  rate** choice writes `PROP_VIDEO_MODE` through `prop_request_change_wait`,
-  for 24p or 30p (1080p, 3:2 aspect) and, on the 70D only, 60p (720p, 16:9
-  aspect), and only while no recording is active. Host tests verify the
-  property bytes and aspect index; real camera switching is still pending.
+  preset 1920 with fine −88 = 1832). Sensor mode and aspect are fixed at the
+  locked Open Gate values. The **Frame rate** choice writes `PROP_VIDEO_MODE`
+  byte 2 through `prop_request_change_wait`, for 24p or 30p only and only
+  while no recording is active. Host tests verify the property bytes; real
+  camera switching is still pending.
 - The card's saved `ML/SETTINGS/mlv_lite.cfg` was backed up and now contains
   `raw.aspect.ratio = 12`, `raw.preview = 1`, `raw.output_format = 3`
   (alongside the existing enabled=1, fine=−88). This fixes the old 2.67:1
