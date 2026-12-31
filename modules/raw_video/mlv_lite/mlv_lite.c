@@ -166,6 +166,16 @@ static CONFIG_INT("raw.small.hacks", small_hacks, 1);
 static CONFIG_INT("raw.h264.proxy", h264_proxy_menu, 0);
 static CONFIG_INT("raw.sync_beep", sync_beep, 1);
 
+/* The EOS M audio/ASIF backend cannot safely stop a beep around RAW
+ * recording start.  Its stop callback can time out and assert, and these
+ * beeps fire before RECORDING is set, so the global recording guard cannot
+ * catch them.  Keep automatic mlv_lite beeps silent on that body; explicit
+ * menu/touch feedback remains governed by beep.movie / is_safe_to_beep. */
+static int raw_auto_beeps_allowed(void)
+{
+    return !is_camera("EOSM", "2.0.2");
+}
+
 static CONFIG_INT("raw.output_format", output_format, 3);
 #define OUTPUT_14BIT_NATIVE 0
 #define OUTPUT_12BIT_UNCOMPRESSED 1
@@ -3472,7 +3482,7 @@ void raw_video_rec_task(uint32_t card_index)
         liveview_hacked = 1;
 
         /* try a sync beep (not very precise, but better than nothing) */
-        if(sync_beep)
+        if(sync_beep && raw_auto_beeps_allowed())
         {
             beep();
         }
@@ -3983,7 +3993,8 @@ void raw_start_stop()
     {
         printf("Stopping raw recording...\n");
         raw_recording_state = RAW_FINISHING;
-        beep();
+        if (raw_auto_beeps_allowed())
+            beep();
     }
     else
     {

@@ -51,6 +51,10 @@
 #define ST_POPUP_Y ((480 - ST_POPUP_H) / 2)
 
 CONFIG_INT("videoos.tally.enabled", videoos_tally_enabled, 0);
+/* Video OS -> My Menu -> Menu beep: sound feedback for accepted touch and
+ * menu actions.  The ML beep backend still applies its own recording safety
+ * gate, so this only enables feedback while it is safe to beep. */
+CONFIG_INT("videoos.menu_beep", videoos_menu_beep, 1);
 /* Set by the layout-grid HUD button; lvgl_ui_open() consumes it and shows
  * the LVGL quick-overlay modal instead of opening the normal VideoOS home. */
 CONFIG_INT("videoos.quick_modal.request", videoos_quick_modal_request, 0);
@@ -403,12 +407,13 @@ static void st_draw_popup(void)
     }
 }
 
-/* Optional in-core recording tally: 4px red frame around LiveView. */
+/* Optional in-core recording tally: 4px red frame on all four sides.  The
+ * top line starts below the stock top bar, matching the other cameras. */
 #define ST_TALLY_W 720
 #define ST_TALLY_H 480
 #define ST_TALLY_EDGE 4
-#define ST_TALLY_TOP 12
-#define ST_TALLY_SIDE 12
+#define ST_TALLY_TOP 4
+#define ST_TALLY_SIDE 4
 
 static int st_tally_line_y(void)
 {

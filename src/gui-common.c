@@ -36,22 +36,25 @@ static uint32_t gui_touch_word(void *obj, int index)
     return ((volatile uint32_t *)p)[index];
 }
 
-static uint32_t gui_touch_nested_word(uint32_t p, int index)
+/* The EOS M touch record pointer (event->obj word 1) was observed in this
+ * narrow low-RAM window.  Probe only aligned, valid-looking addresses; never
+ * dereference Canon's high/invalid values.  Reject an invalid record instead
+ * of decoding it as a phantom (0, 0) touch in the top-left corner. */
+static int gui_touch_record_valid(uint32_t p)
 {
-    /* W1 observed on EOS M is a low-RAM pointer.  Probe only aligned, valid
-     * looking RAM addresses; never dereference Canon's high/invalid values. */
-    if (p < 0x00900000 || p >= 0x00A00000 || (p & 3))
-        return 0;
-    return ((volatile uint32_t *)p)[index];
+    return p >= 0x00900000 && p < 0x00A00000 && !(p & 3);
 }
 
 /* EOS M touch events carry their screen coordinates through Canon-private
- * event data rather than ml_qemu's mouse interface.  Same conservative
- * extraction as the slim GUI port. */
+ * event data rather than ml_qemu's mouse interface: event->obj word 1 points
+ * at a record whose word 1 is packed (y << 16) | x. */
 int gui_touch_get_xy(struct event *event, int *x, int *y)
 {
     uint32_t w1 = gui_touch_word(event->obj, 1);
-    uint32_t packed = gui_touch_nested_word(w1, 1);
+    if (!gui_touch_record_valid(w1))
+        return 0;
+
+    uint32_t packed = ((volatile uint32_t *)w1)[1];
 
     *x = packed & 0xFFFF;
     *y = (packed >> 16) & 0xFFFF;

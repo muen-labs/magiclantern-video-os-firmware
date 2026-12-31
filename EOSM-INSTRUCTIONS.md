@@ -5,6 +5,12 @@ Do not install these files on a 700D, 70D or 6D.
 
 **Release:** [Video OS for EOS M v0.1.2](https://github.com/muen-labs/magiclantern-video-os-firmware/releases/tag/video-os-eosm-v0.1.2)
 
+**2026-12-31 card update:** touch navigation in the Video OS and ML settings
+menus, a My Menu → Menu beep toggle, recording-safe sound feedback, the
+cropmark redraw fix, elapsed recording timecode and a 4 px tally frame on
+all four sides are described below. The update also installed the matching
+`mlv_lite.mo`.
+
 ## Install
 
 Always replace `autoexec.bin`, `ML/modules/EOSM_202.sym` and
@@ -80,6 +86,37 @@ half-press keeps its normal autofocus and Magic Zoom behavior.
 
 A camera photo of the HUD touch buttons will be added here when available.
 
+### Touch navigation
+
+- **Video OS menu:** tap an icon tab or a numbered page to switch to it. Tap
+  a setting row to select it and perform its normal SET action (toggle,
+  open the choice list, or run the action). Tap a choice in an open list to
+  apply it. Tapping the setting row again closes its choice list.
+- **Stepper rows** (for example Shutter fine-tuning) step down when the left
+  half is tapped and up when the right half is tapped.
+- **Simplified ML settings menu:** tap a tab or setting row; tap a choice in
+  an open pick list; tap outside a pick list to close it; tap a submenu title
+  to go back one level. All other touches are still swallowed so a stray tap
+  cannot be turned into a Q press.
+- The 4×2 quick landing keeps its own round-button hit test. A held touch on
+  one of its tiles still toggles only once per press.
+
+### Menu beep and recording safety
+
+- **Video OS → My Menu → Menu beep** enables or disables short sound feedback
+  for accepted touch and menu actions. The setting is saved as
+  `videoos.menu_beep` in `ML/SETTINGS/magic.cfg` (default ON).
+- The EOS M beep backend is enabled with a deferred ASIF DAC stop. ML blocks
+  every beep while recording, so menu/touch feedback is silent during a
+  recording. In Movie LiveView with Canon audio or RAW video active, beeps
+  require `beep.movie = 1` in `ML/SETTINGS/magic.cfg` (also exposed as
+  Audio → Beep → **Beep in movie mode**).
+- `mlv_lite` suppresses its own automatic RAW sync/start/stop beeps on the
+  EOS M; the card also sets `raw.sync_beep = 0` in
+  `ML/SETTINGS/mlv_lite.cfg`.
+- If a build ever locks up around audio, pull the battery, reinsert the card
+  and check its `CRASH*.LOG` / `log*.log` files.
+
 ## Notes
 
 - EOS M is experimental. Use the normal 3:2 Open Gate / 3×3 MLV mode.
@@ -104,3 +141,15 @@ A camera photo of the HUD touch buttons will be added here when available.
   stock files into `ML/CROPMKS-STOCK-BACKUP` before copying the Video OS five.
 - The EOS M build is separate from the 700D / 70D / 6D build and does not use
   the Canon SET=OFF prerequisite.
+- **Tally:** the EOS M recording frame is **4 px on all four sides** (top,
+  left/right and bottom), with the top line starting below the stock top
+  bar. The shared native HUD tally used by 6D / 70D / 700D builds is also
+  4 px on all four edges.
+- **Recording time:** the stock ML Time Indicator now defaults to
+  **Elapsed** (current clip length, counting up once per second) instead of
+  Remain.4GB. The Video OS **Time Indicator** row (Recording page 4 / My
+  Menu) writes the real `time.indicator` setting: OFF, Elapsed, Remain.Card
+  or Remain.4GB.
+- **Cropmark redraw:** the pending cropmark redraw is armed only once,
+  re-armed when Cropmarks settings change through Video OS, and not consumed
+  while a menu covers LiveView.

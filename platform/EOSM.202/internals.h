@@ -87,8 +87,11 @@
 /** We can't change ExpSim from ML (at least not yet) **/
 #define CONFIG_EXPSIM
 
-/** Asif hangs camera.. will look for a fix **/
-//~ #define CONFIG_BEEP
+/** ASIF beep playback, with the DAC stop deferred to its own task.  The beep
+ *  safety gate blocks all beeps while recording, and mlv_lite's automatic
+ *  RAW sync/start/stop beeps are suppressed on the EOS M. */
+#define CONFIG_BEEP
+#define CONFIG_ASIF_STOP_DEFERRED
 
 /** This camera has no trouble saving Kelvin and/or WBShift in movie mode **/
 #define CONFIG_WB_WORKAROUND

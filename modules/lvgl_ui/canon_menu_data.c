@@ -303,6 +303,7 @@ const canon_row_t canon_rows[CANON_ROW_COUNT] = {
     { "cropPhoto", "Show in photo mode", "Show cropmarks outside movie mode. ON displays them in still photo mode.", 78, 0, 0, 76, 0 },
     { "cropPlay", "Show in PLAY mode", "Also show cropmarks while playing back images.", 79, 0, 0, 76, 0 },
     { "tally", "Tally", "Show a red frame around LiveView while recording.", 81, 0, 0, 0xffff, 0 },
+    { "menuBeep", "Menu beep", "Play a short beep when a touch or menu action is accepted.", 82, 0, 0, 0xffff, 0 },
     { "globalDraw", "Global Draw", "Master ML overlay switch. OFF hides all ML graphics.", 48, 179, 4, 0xffff, 1 },
     { "cropMarks", "Cropmarks", "Show a stock bitmap from ML/CROPMKS. Never recorded.", 76, 0, 0, 0xffff, 0 },
     { "cropBitmap", "Marker", "Choose one of our five Video OS cropmark guides: Academy, Cinemascope, Square, Vertical or Widescreen.", 77, 219, 5, 76, 1 },
@@ -344,12 +345,12 @@ const canon_page_t canon_pages[CANON_PAGE_COUNT] = {
     { "", 41, 11 },
     { "", 52, 7 },
     { "", 59, 3 },
-    { "", 62, 12 },
-    { "", 74, 6 },
-    { "", 80, 4 },
-    { "", 84, 7 },
-    { "", 91, 5 },
-    { "", 96, 3 },
+    { "", 62, 13 },
+    { "", 75, 6 },
+    { "", 81, 4 },
+    { "", 85, 7 },
+    { "", 92, 5 },
+    { "", 97, 3 },
 };
 
 const canon_tab_t canon_tabs[CANON_TAB_COUNT] = {
@@ -407,7 +408,7 @@ const char *const canon_value_initial[CANON_VALUE_COUNT] = {
     "OFF",
     "OFF",
     "OFF",
-    "OFF",
+    "Elapsed",
     "ON",
     "48kHz",
     "0",
@@ -444,5 +445,6 @@ const char *const canon_value_initial[CANON_VALUE_COUNT] = {
     "ON",
     "OFF",
     "",
-    "OFF"
+    "OFF",
+    "ON"
 };

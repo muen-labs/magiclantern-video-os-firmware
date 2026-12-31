@@ -3,6 +3,7 @@
 #include "bmp.h"
 #include "math.h"
 #include "config.h"
+#include "raw.h"
 #define _beep_c_
 #include "property.h"
 #include "cache_hacks.h"
@@ -38,6 +39,11 @@ static int audio_recording = 0;
 static int audio_recording_start_time = 0;
 
 CONFIG_INT("beep.enabled", beep_enabled, 1);
+/* ML normally refuses to beep in movie-mode LiveView while sound recording is
+ * on, because pushing a tone through the audio path disturbs Canon's audio
+ * and only cameras with ML audio controls can restore it afterwards.  The
+ * EOS M has no audio controls, so movie-mode beeps stay an explicit opt-in. */
+static CONFIG_INT("beep.movie", beep_in_movie_mode, 0);
 static CONFIG_INT("beep.volume", beep_volume, 3);
 static CONFIG_INT("beep.freq.idx", beep_freq_idx, 11); // 1 KHz
 static CONFIG_INT("beep.wavetype", beep_wavetype, 0); // square, sine, white noise
@@ -48,6 +54,13 @@ static void generate_beep_tone(int16_t* buf, int N, int freq, int wavetype);
 
 static int is_safe_to_beep()
 {
+    /* Never drive ASIF from the UI while a recording is in progress.  The
+     * stop callback can time out and assert in ASIF.c (the 70D saw ERR 70),
+     * and sound_recording_enabled() is not a reliable guard for RAW movie
+     * mode (it reports "no sound option" for raw video). */
+    if (RECORDING)
+        return 0;
+
     if (audio_recording)
     {
         /* do not beep while recording WAV */
@@ -61,7 +74,9 @@ static int is_safe_to_beep()
     }
     
     #ifndef CONFIG_AUDIO_CONTROLS
-    if (lv && is_movie_mode() && sound_recording_enabled())
+    if (lv && is_movie_mode() &&
+        (sound_recording_enabled() || raw_lv_is_enabled()) &&
+        !beep_in_movie_mode)
     {
         /* do not beep in movie mode LiveView => breaks Canon audio */
         /* cameras with ML audio controls should be able to restore audio functionality */
@@ -78,11 +93,56 @@ static void asif_stopped_cbr()
     beep_playing = 0;
     audio_configure(1);
 }
+#ifdef CONFIG_ASIF_STOP_DEFERRED
+/*
+ * Stop the DAC from a task of our own.
+ *
+ * asif_stop_cbr() is the DMA-completion callback and runs on Canon's ASIF
+ * task. StopASIFDMADAC() posts EV_STOP_DMA_DAC to that same task's queue and
+ * then blocks waiting for it to be handled - by the task currently blocking.
+ * That deadlocks and trips ASSERT(FALSE) at ASIF.c:486.  Hand the stop to an
+ * ordinary task; giving a semaphore is safe from the ASIF task.
+ */
+static struct semaphore * asif_stop_sem = 0;
+
+static void asif_stop_task()
+{
+    /* Created here, not in beep_init(): TASK_CREATE starts this task at boot
+     * and it would otherwise race init and wait on a NULL semaphore. */
+    asif_stop_sem = create_named_semaphore("asif_stop", SEM_CREATE_LOCKED);
+
+    TASK_LOOP
+    {
+        take_semaphore(asif_stop_sem, 0);
+        StopASIFDMADAC(asif_stopped_cbr, 0);
+        audio_configure(1);
+        /* asif_stopped_cbr normally clears this; guard against a missed
+         * callback wedging playback permanently. */
+        beep_playing = 0;
+    }
+}
+
+TASK_CREATE("asif_stop_task", asif_stop_task, 0, 0x1a, 0x1000);
+
+static void asif_stop_cbr()
+{
+    if (asif_stop_sem)
+    {
+        give_semaphore(asif_stop_sem);
+    }
+    else
+    {
+        /* Semaphore not up yet: leave the DAC alone rather than risk a hang. */
+        beep_playing = 0;
+    }
+}
+#else
 static void asif_stop_cbr()
 {
     StopASIFDMADAC(asif_stopped_cbr, 0);
     audio_configure(1);
 }
+#endif
 static void play_beep(int16_t* buf, int N)
 {
     beep_playing = 1;
@@ -1020,6 +1080,13 @@ static struct menu_entry beep_menus[] = {
         .help = "Configure ML beeps and play test tones (440Hz, 1kHz...)",
         .children =  (struct menu_entry[]) {
             {
+                .name = "Beep in movie mode",
+                .priv       = &beep_in_movie_mode,
+                .max = 1,
+                .help  = "Allow beeps in movie LiveView with sound recording on.",
+                .help2 = "Off by default: beeping here disturbs Canon's audio.",
+            },
+            {
                 .name = "Enable Beeps",
                 .priv       = &beep_enabled,
                 .max = 1,
@@ -1166,4 +1233,3 @@ void WAV_StopRecord(){};
 void beep_custom(int duration, int frequency, int wait) {}
 
 #endif
-

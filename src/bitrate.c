@@ -18,7 +18,9 @@
 static CONFIG_INT( "h264.qscale", qscale_neg, 8 );
 static CONFIG_INT( "h264.bitrate-mode", bitrate_mode, 1 ); // off, CBR, VBR
 static CONFIG_INT( "h264.bitrate-factor", bitrate_factor, 10 );
-static CONFIG_INT( "time.indicator", time_indicator, 3); // 0 = off, 1 = current clip length, 2 = time remaining until filling the card, 3 = time remaining until 4GB
+/* Default to Elapsed (current clip length), which counts up once per second
+ * from the recording start.  Remain.4GB is a live estimate and can jump. */
+static CONFIG_INT( "time.indicator", time_indicator, 1); // 0 = off, 1 = current clip length, 2 = time remaining until filling the card, 3 = time remaining until 4GB
 static CONFIG_INT( "bitrate.indicator", bitrate_indicator, 0);
 static CONFIG_INT( "hibr.wav.record", cfg_hibr_wav_record, 0);
 

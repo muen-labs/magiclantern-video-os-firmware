@@ -262,6 +262,7 @@ static int gui_stop_menu_calls;
 int video_mode_fps = 24;
 int __recording = 0;
 int __recording_custom = 0;
+int videoos_menu_beep = 1;
 static unsigned char host_video_mode[20] = { 0, 0, 24 };
 void canon_menu_video_mode_update(const void *buf, unsigned len);
 
@@ -636,12 +637,14 @@ static int host_rec_notify = 1;
 static int host_shutter_finetune = 0;
 static int host_sd_overclock = 1;       /* persisted sd_clock setting: 160 MHz */
 static int host_sd_access_mode = 1;      /* SDR104 */
+static int host_time_indicator = 1;      /* persisted time.indicator: Elapsed */
 static int host_config_saves = 0;
 
 int get_config_var(const char *name)
 {
     if (strcmp(name, "sd.sd_overclock") == 0) return host_sd_overclock;
     if (strcmp(name, "sd.sd_access_mode") == 0) return host_sd_access_mode;
+    if (strcmp(name, "time.indicator") == 0) return host_time_indicator;
     return 0;
 }
 
@@ -655,6 +658,11 @@ int set_config_var(const char *name, int value)
     if (strcmp(name, "sd.sd_access_mode") == 0 && value >= 0 && value <= 1)
     {
         host_sd_access_mode = value;
+        return 1;
+    }
+    if (strcmp(name, "time.indicator") == 0 && value >= 0 && value <= 3)
+    {
+        host_time_indicator = value;
         return 1;
     }
     return 0;
@@ -1997,6 +2005,100 @@ int main(int argc, char **argv)
             failures++;
         }
     }
+
+    /* EOS M Video OS touch navigation: tabs, rows, page numbers, choice
+     * lists and the My Menu > Menu beep toggle. */
+    renderer->open();
+    set_view(m_movie, NULL, 0);
+    videoos_menu_beep = 1;
+    menu_set_value_from_script("Overlay", "Cropmarks", 0);
+    host_crop_bitmap = 0;
+
+    /* Screen tab (fifth icon), row 2 = Cropmarks.  The first tap syncs the
+     * menu's local row value with the stubbed camera state. */
+    renderer->touch(249, 25);
+    renderer->touch(120, 168);
+    int crop = host_crop_enabled;
+    renderer->touch(120, 168);
+    if (host_crop_enabled != !crop)
+    {
+        printf("FAIL: touch on Cropmarks row left %d\n", host_crop_enabled);
+        failures++;
+    }
+    if (!host_crop_enabled)
+        renderer->touch(120, 168);   /* leave Cropmarks ON for its children */
+
+    /* Screen page 1, row 3 = Bitmap opens the choice list; tap Cinemascope. */
+    renderer->touch(120, 216);
+    renderer->touch(500, 215);       /* option slot 1 */
+    if (host_crop_bitmap != 1)
+    {
+        printf("FAIL: touch on Cinemascope option left bitmap %d\n", host_crop_bitmap);
+        failures++;
+    }
+
+    /* Numbered page 2 = Focus Peaking; tap row 1 (Focus Peaking) twice and
+     * check the real value follows the touch toggle. */
+    renderer->touch(74, 75);
+    renderer->touch(120, 120);
+    int focus_peak = host_overlay_focus_peak;
+    renderer->touch(120, 120);
+    if (host_overlay_focus_peak != !focus_peak)
+    {
+        printf("FAIL: touch on Focus Peak row after page tap left %d\n",
+               host_overlay_focus_peak);
+        failures++;
+    }
+    renderer->touch(120, 120);       /* restore */
+
+    /* My Menu has 13 rows (Cropmarks is ON); scroll with the D-pad and tap
+     * the last visible slot: Menu beep. */
+    renderer->touch(357, 25);        /* My Menu tab (seventh icon) */
+    renderer->key(MENU_RENDERER_KEY_DOWN);      /* icon row -> page row */
+    renderer->key(MENU_RENDERER_KEY_DOWN);      /* page row -> first row */
+    press_key_n(MENU_RENDERER_KEY_DOWN, 12);    /* -> menuBeep row */
+    renderer->redraw(0);
+    renderer->touch(120, 408);
+    if (videoos_menu_beep != 0)
+    {
+        printf("FAIL: touch Menu beep OFF left %d\n", videoos_menu_beep);
+        failures++;
+    }
+    renderer->touch(120, 408);
+    if (videoos_menu_beep != 1)
+    {
+        printf("FAIL: second touch Menu beep ON left %d\n", videoos_menu_beep);
+        failures++;
+    }
+
+    /* Back to Screen page 1; tapping Cropmarks turns it off again. */
+    renderer->touch(249, 25);
+    renderer->touch(120, 168);
+    if (host_crop_enabled != 0)
+    {
+        printf("FAIL: second touch on Cropmarks row left %d\n", host_crop_enabled);
+        failures++;
+    }
+
+    /* Recording page 4, Time Indicator row: touch OFF then Elapsed. */
+    host_time_indicator = 3;
+    renderer->touch(141, 25);        /* Recording tab (third icon) */
+    renderer->touch(162, 75);        /* page number 4 */
+    renderer->touch(120, 360);       /* Time Indicator row opens choices */
+    renderer->touch(500, 169);       /* option slot 0: OFF */
+    if (host_time_indicator != 0)
+    {
+        printf("FAIL: touch Time Indicator OFF wrote %d\n", host_time_indicator);
+        failures++;
+    }
+    renderer->touch(120, 360);       /* reopen choices */
+    renderer->touch(500, 215);       /* option slot 1: Elapsed */
+    if (host_time_indicator != 1)
+    {
+        printf("FAIL: touch Time Indicator Elapsed wrote %d\n", host_time_indicator);
+        failures++;
+    }
+    renderer->close();
 
     /* Current EOS M quick-overlay modal: a saved LVGL host-test render
      * used by the README. */

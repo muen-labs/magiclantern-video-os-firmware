@@ -26,7 +26,12 @@ static int cropmarks_y = -1;
 
 void crop_set_dirty(int value)
 {
-    crop_dirty = MAX(crop_dirty, value);
+    /* Only arm a redraw when none is pending.  PROP_LV_AFFRAME fires many
+     * times per second; the old MAX() let every update extend the countdown,
+     * so it never reached zero and the bitmap guide never drew.  A pending
+     * redraw already will pick up the latest state when it runs. */
+    if (!crop_dirty)
+        crop_dirty = value;
 }
 
 static int is_valid_cropmark_filename(char* filename)
@@ -590,6 +595,27 @@ void reset_movie_cropmarks()
 
 static void cropmark_step()
 {
+    /* Video OS writes these settings through menu_set_*_from_script(), which
+     * sets the variables directly and bypasses the stock menu callbacks that
+     * normally call crop_set_dirty().  Watch them here so a change always
+     * schedules a repaint instead of waiting for an unrelated lens/shutter
+     * event.  This matters especially when Cropmarks is enabled while the
+     * camera is already running: the boot-time find_cropmarks() request has
+     * long been consumed by then. */
+    static int last_enabled = -1;
+    static int last_index = -1;
+    static int last_movieonly = -1;
+    static int last_play = -1;
+    if (crop_enabled != last_enabled || crop_index != last_index ||
+        cropmark_movieonly != last_movieonly || cropmarks_play != last_play)
+    {
+        last_enabled = crop_enabled;
+        last_index = crop_index;
+        last_movieonly = cropmark_movieonly;
+        last_play = cropmarks_play;
+        crop_set_dirty(10);
+    }
+
     /* cropmark frame changed and nobody asked for update? force an update now (once per second) */
     /* food for thought: could this replace the entire crop_set_dirty thingie? */
     static int aux = 0;
@@ -598,7 +624,9 @@ static void cropmark_step()
         crop_dirty = 1;
     }
 
-    if (crop_dirty && lv && zebra_should_run())
+    /* Do not spend the pending redraw while a menu covers LiveView;
+     * cropmark_redraw() would refuse to draw and the request would be lost. */
+    if (crop_dirty && lv && zebra_should_run() && !gui_menu_shown())
     {
         crop_dirty--;
         
