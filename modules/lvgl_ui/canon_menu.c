@@ -40,13 +40,6 @@ extern int fps_get_current_x1000(void);
 extern int __recording;
 extern int __recording_custom;
 extern int auto_iso_range;
-#ifdef MODULE
-/* Core helper in propvalues.c (weak, so the module still loads on a core
- * without it).  Uses the core's PROP_VIDEO_MODE snapshot from boot. */
-extern WEAK_FUNC(ret_0) int videoos_set_movie_mode(int resolution, int fps);
-#else
-extern int videoos_set_movie_mode(int resolution, int fps);
-#endif
 static void overlay_set_value(const char *id, const char *text);
 
 /* Core config API: the Video OS SD rows control the real sd_clock module. */
@@ -450,36 +443,32 @@ static int set_movie_fps(int fps)
     if (fps != 24 && fps != 30 && fps != 60) return 0;
     if (fps == 60 && !is_camera("70D", "1.1.2")) return 0;
     if (__recording || __recording_custom) return 0;
-
-    int is_70d = is_camera("70D", "1.1.2");
-    if (is_70d)
-    {
-        /* Set MLV Lite's aspect first, so a refused Canon switch leaves the
-         * recorder in its previous aspect.  The core helper uses the full
-         * PROP_VIDEO_MODE snapshot kept from boot; the module's own property
-         * handler gets no initial value on the 70D. */
-        int aid = find_value_id("aspect");
-        int previous_aspect = (aid >= 0 && strcmp(values[aid], "16:9") == 0) ? 10 : 12;
-        int aspect_index = (fps == 60) ? 10 : 12; /* 16:9 / 3:2 */
-        if (real_raw_set("Aspect ratio", aspect_index) != 1) return 0;
-        if (!videoos_set_movie_mode((fps == 60) ? 1 : 0, fps))
-        {
-            real_raw_set("Aspect ratio", previous_aspect);
-            return 0;
-        }
-        if (aid >= 0) values[aid] = (fps == 60) ? "16:9" : "3:2";
-        return 1;
-    }
-
     if (movie_mode_cache_len < 3) return 0;
 
     unsigned char buf[32];
     size_t len = movie_mode_cache_len;
     memcpy(buf, movie_mode_cache, len);
-    buf[0] = 0;                         /* crop mode off */
-    buf[1] = (fps == 60) ? 1 : 0;       /* 720p for 60p, 1080p otherwise */
+    int is_70d = is_camera("70D", "1.1.2");
+    if (is_70d)
+    {
+        buf[0] = 0;                     /* crop mode off */
+        buf[1] = (fps == 60) ? 1 : 0;   /* 720p for 60p, 1080p otherwise */
+    }
     buf[2] = (unsigned char)fps;
     if (!prop_request_change_wait(PROP_VIDEO_MODE, buf, len, 1000)) return 0;
+
+    if (is_70d)
+    {
+        int aspect_index = (fps == 60) ? 10 : 12; /* 16:9 / 3:2 */
+        if (real_raw_set("Aspect ratio", aspect_index) != 1)
+        {
+            /* Leave the menu's cached mode unchanged if the MLV side fails. */
+            prop_request_change_wait(PROP_VIDEO_MODE, movie_mode_cache, len, 1000);
+            return 0;
+        }
+        int aid = find_value_id("aspect");
+        if (aid >= 0) values[aid] = (fps == 60) ? "16:9" : "3:2";
+    }
     memcpy(movie_mode_cache, buf, len);
     return 1;
 }
