@@ -4,7 +4,7 @@ Video OS is an independent Magic Lantern fork for the Canon EOS 700D (1.1.5),
 70D (1.1.2), 6D (1.1.6) and EOS M (2.0.2). It adds a camera-style LVGL menu,
 quick overlay controls and a native LiveView HUD.
 
-**Download:** [700D / 70D / 6D v0.2.0](https://github.com/muen-labs/magiclantern-video-os-firmware/releases/tag/video-os-700d-70d-6d-v0.2.0) · [EOS M v0.1.1](https://github.com/muen-labs/magiclantern-video-os-firmware/releases/tag/video-os-eosm-v0.1.1)
+**Download:** [700D / 70D / 6D v0.2.0](https://github.com/muen-labs/magiclantern-video-os-firmware/releases/tag/video-os-700d-70d-6d-v0.2.0) · [6D quick-landing v0.2.1](https://github.com/muen-labs/magiclantern-video-os-firmware/releases/tag/video-os-6d-v0.2.1) · [EOS M v0.1.2](https://github.com/muen-labs/magiclantern-video-os-firmware/releases/tag/video-os-eosm-v0.1.2)
 
 **Experimental:** 700D and EOS M. The 70D and 6D are validated targets. EOS M uses a separate branch and release. See [EOS M instructions](EOSM-INSTRUCTIONS.md) for its controls and install files.
 
