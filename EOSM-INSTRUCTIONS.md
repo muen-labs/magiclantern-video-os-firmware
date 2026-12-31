@@ -3,7 +3,7 @@
 Experimental Video OS build for the **Canon EOS M, firmware 2.0.2** only.
 Do not install these files on a 700D, 70D or 6D.
 
-**Download:** [Video OS for EOS M v0.1.1](https://github.com/muen-labs/magiclantern-video-os-firmware/releases/tag/video-os-eosm-v0.1.1)
+**Base release:** [Video OS for EOS M v0.1.1](https://github.com/muen-labs/magiclantern-video-os-firmware/releases/tag/video-os-eosm-v0.1.1)
 
 ## Install
 
@@ -30,8 +30,13 @@ On-camera button:
 HUD touch buttons on the right side (shown in Movie LiveView while not recording):
 
 - **Q** (top) — opens Canon's Q screen.
-- **Layout-grid** (middle) — opens the six-toggle quick landing.
-- **Settings-2** (bottom) — opens the Video OS menu.
+- **Layout-grid** (second) — opens the six-toggle quick landing.
+- **Settings-2** (third) — opens the Video OS menu.
+- **5x** (bottom) — toggles 5× LiveView magnification for manual focus.
+  Tap once for 5× and again to return to normal 1×. The circle turns white
+  while 5× is active. It is unavailable while recording or in Canon movie
+  crop mode. In ML crop modes, the same zoom control can enter or leave the
+  mode's zoomed preview, so use it only when you intend that switch.
 
 In the quick landing, tap an overlay tile to toggle it. Tap the top-right **X** to
 close it. You can also use the D-pad: **SET** toggles the focused overlay and
@@ -49,5 +54,10 @@ A camera photo of the HUD touch buttons will be added here when available.
 - The overlay changes from the quick landing are applied immediately; they
   become visible when the menu closes because ML's overlay renderers are
   inactive during the menu state.
+- **Magic Zoom** is a separate, default-off Magnification overlay, not the 5×
+  LiveView zoom button. Open the Video OS menu → Overlay → Magic Zoom, enable
+  it, and use a trigger available on EOS M (HalfShutter, Focus Ring,
+  FocusR+HalfS, or Always On). Magic Zoom only draws in normal 1× view and
+  focus-ring triggering needs a lens that reports focus changes.
 - The EOS M build is separate from the 700D / 70D / 6D build and does not use
   the Canon SET=OFF prerequisite.

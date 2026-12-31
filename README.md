@@ -25,8 +25,9 @@ to real Magic Lantern settings.
 > **3:2 Open Gate / 3x3** baseline. Built and LVGL host-tested in both 70D
 > and 6D modes. See [CANON-VIDEO-MENU-6D.md](CANON-VIDEO-MENU-6D.md).
 >
-> **EOS M app HUD branch — 2026-12-23.** This branch also includes the
-> experimental EOS M app HUD: three right-side circular controls, a
+> **EOS M app HUD branch — 2026-12-23 (5× focus zoom added 2026-12-31).**
+> This branch also includes the experimental EOS M app HUD: four right-side
+> circular controls, including a **5×** LiveView focus-zoom toggle, a
 > long-press-Trash VideoOS menu shortcut, a long-press-Q quick-overlay landing,
 > a 12 px top/left/right red tally frame and a six-toggle LVGL quick-overlay modal.
 >

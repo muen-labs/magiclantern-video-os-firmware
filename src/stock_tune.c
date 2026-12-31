@@ -1,10 +1,11 @@
 /*
  * Temporary app-style touch HUD for the clean official + lvgl_ui EOS M test.
  *
- * Three rounded-square buttons on the right side:
+ * Four circular buttons on the right side:
  *   Q           - borderless dark button, opens Canon Q
- *   settings-2  - opens the ML menu (VideoOS lvgl_ui pages when loaded)
  *   layout-grid - opens the six-icon overlay quick controls
+ *   settings-2  - opens the ML menu (VideoOS lvgl_ui pages when loaded)
+ *   5x          - toggles Canon 5x LiveView magnification for focus
  *
  * This is an overlay only: no capture code, no replacement LiveView HUD yet.
  */
@@ -16,6 +17,7 @@
 #include "menu.h"
 #include "gui-common.h"
 #include "zebra.h"
+#include "shoot.h"
 #include "consts.h"
 #include "config.h"
 #include "stock_tune.h"
@@ -30,6 +32,7 @@
 #define ST_Q_Y 116
 #define ST_VIDEO_Y 202
 #define ST_TOUCH_Y 288
+#define ST_ZOOM_Y 374
 
 /* Touch settings popup: a horizontal rail of five large icon targets. */
 #define ST_TILE 64
@@ -173,6 +176,20 @@ static void st_draw_layout_grid_icon(int x, int y)
     }
 }
 
+/* 5x focus zoom: dark button normally, white while 5x magnification is active. */
+static void st_draw_zoom_button(int x, int y)
+{
+    int active = lv && lv_dispsize == 5;
+    st_circle_fill(active ? COLOR_WHITE : COLOR_TRANSPARENT_BLACK, x, y, ST_W);
+
+    uint32_t font = active
+        ? FONT(FONT_LARGE, COLOR_BLACK, COLOR_WHITE)
+        : FONT(FONT_LARGE, COLOR_WHITE, COLOR_BLACK);
+    int tw = bmp_string_width(font, "5x");
+    int th = fontspec_font(font)->height;
+    bmp_printf(font, x + (ST_W - tw) / 2, y + (ST_H - th) / 2, "5x");
+}
+
 static void st_draw_buttons(void)
 {
     st_draw_q_button(ST_X, ST_Q_Y);
@@ -184,6 +201,8 @@ static void st_draw_buttons(void)
     st_circle_fill(COLOR_TRANSPARENT_BLACK, ST_X, ST_TOUCH_Y, ST_W);
     st_draw_settings2_icon(ST_X, ST_TOUCH_Y);
 
+    st_draw_zoom_button(ST_X, ST_ZOOM_Y);
+
     st_button_drawn = 1;
 }
 
@@ -191,7 +210,7 @@ static void st_clear_buttons(void)
 {
     /* Include the 2px Q outline margin. */
     bmp_fill(COLOR_EMPTY, ST_X - 2, ST_Q_Y - 2, ST_W + 4,
-             ST_TOUCH_Y + ST_H - ST_Q_Y + 4);
+             ST_ZOOM_Y + ST_H - ST_Q_Y + 4);
     st_button_drawn = 0;
 }
 
@@ -548,6 +567,17 @@ static void st_toggle_popup_item(int i)
     lens_display_set_dirty();
 }
 
+/* Toggle Canon's 5x LiveView magnification. set_lv_zoom() refuses while
+ * recording and in Canon's movie crop mode; ML crop modes can react to the
+ * same zoom change when the user asks for it. */
+static void st_toggle_focus_zoom(void)
+{
+    if (!lv || RECORDING) return;
+    int target = (lv_dispsize == 1) ? 5 : 1;
+    set_lv_zoom(target);
+    lens_display_set_dirty();
+}
+
 int stock_tune_handle_event(struct event *event)
 {
     if (!st_active())
@@ -636,6 +666,15 @@ int stock_tune_handle_event(struct event *event)
                 st_touch_consumed = 1;
                 gui_open_menu();
                 lens_display_set_dirty();
+                return 0;
+            }
+
+            /* Row 4: 5x toggles focus magnification on/off. */
+            if (st_in_button(x, y, ST_ZOOM_Y))
+            {
+                st_popup_open = 0;
+                st_touch_consumed = 1;
+                st_toggle_focus_zoom();
                 return 0;
             }
             return 1;
