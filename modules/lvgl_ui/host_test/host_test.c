@@ -331,6 +331,17 @@ int prop_request_change_wait(unsigned property, const void *addr, size_t len, in
     return 1;
 }
 
+/* Host stand-in for the core helper in src/propvalues.c. */
+int videoos_set_movie_mode(int resolution, int fps)
+{
+    host_video_mode[0] = 0;
+    host_video_mode[1] = (unsigned char)resolution;
+    host_video_mode[2] = (unsigned char)fps;
+    video_mode_fps = fps;
+    canon_menu_video_mode_update(host_video_mode, sizeof(host_video_mode));
+    return 1;
+}
+
 void gui_stop_menu(void)
 {
     gui_stop_menu_calls++;

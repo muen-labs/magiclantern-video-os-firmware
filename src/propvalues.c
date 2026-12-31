@@ -215,8 +215,20 @@ PROP_HANDLER(PROP_DISPSENSOR_CTRL)
 volatile int video_mode_crop = 0;
 volatile int video_mode_fps = 0;
 volatile int video_mode_resolution = 0; // 0 if full hd, 1 if 720p, 2 if 480p
+/* Raw PROP_VIDEO_MODE snapshot, kept in sync from boot.  Video OS modules
+ * cannot read the property back (prop_get_value is not exported to modules)
+ * and do not receive an initial value for their own PROP_HANDLER on the 70D,
+ * so movie-mode changes are requested through this core helper instead. */
+static uint8_t video_mode_raw[64];
+static unsigned video_mode_raw_len = 0;
+
 PROP_HANDLER(PROP_VIDEO_MODE)
 {
+    if (buf && len > 0 && len <= sizeof(video_mode_raw))
+    {
+        memcpy(video_mode_raw, buf, len);
+        video_mode_raw_len = len;
+    }
     #ifdef CONFIG_500D
     video_mode_resolution = buf[0];
     video_mode_fps = buf[1];
@@ -232,6 +244,32 @@ PROP_HANDLER(PROP_VIDEO_MODE)
     video_mode_resolution = buf[1];
     video_mode_fps = buf[2];
     #endif
+}
+
+/* Video OS: program Canon's movie mode using the core's live property snapshot.
+ * Only the 70D 1.1.2 layout is supported here: byte 0 = crop, byte 1 =
+ * resolution (0 = 1080p, 1 = 720p), byte 2 = fps.  Returns 1 when the camera
+ * acknowledged the change.  The caller (lvgl_ui) is expected to keep MLV
+ * Lite's aspect in step. */
+int videoos_set_movie_mode(int resolution, int fps)
+{
+    extern volatile uint32_t __recording;
+    extern int __recording_custom;
+
+    if (!is_camera("70D", "1.1.2")) return 0;
+    if (RECORDING || video_mode_raw_len < 3) return 0;
+    if (resolution < 0 || resolution > 1) return 0;
+    if (fps != 24 && fps != 30 && fps != 60) return 0;
+
+    uint8_t buf[sizeof(video_mode_raw)];
+    unsigned len = video_mode_raw_len;
+    memcpy(buf, video_mode_raw, len);
+    buf[0] = 0;
+    buf[1] = (uint8_t)resolution;
+    buf[2] = (uint8_t)fps;
+    if (!prop_request_change_wait(PROP_VIDEO_MODE, buf, len, 1000)) return 0;
+    memcpy(video_mode_raw, buf, len);
+    return 1;
 }
 
 #ifdef CONFIG_LIVEVIEW

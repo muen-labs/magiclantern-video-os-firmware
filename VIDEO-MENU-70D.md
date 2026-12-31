@@ -75,6 +75,12 @@ The stable 3:2 24p/30p baseline is unchanged.
   resolution 720p (`buf[1] = 1`), fps 60 (`buf[2] = 60`), then sets MLV
   Lite **Aspect ratio = 16:9** (index 10). The Aspect ratio row shows
   `16:9 60p raw` and the gray hint shows the derived raster.
+- The module asks the core helper `videoos_set_movie_mode(resolution, fps)`
+  (in `src/propvalues.c`) to program that property from the core's live
+  `PROP_VIDEO_MODE` snapshot. The 70D does not re-register module property
+  handlers, so a module's own `PROP_HANDLER` can miss the initial value and
+  its module-local cache stays empty. MLV Lite's aspect is now set first and
+  restored if Canon refuses the mode.
 - **24p / 30p** restore crop off, resolution 1080p (`buf[1] = 0`), and MLV
   Lite **Aspect ratio = 3:2** (index 12). If the MLV aspect change fails after
   the Canon property write, the old `PROP_VIDEO_MODE` is written back and the
