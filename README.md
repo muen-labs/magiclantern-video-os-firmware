@@ -70,13 +70,20 @@ The 700D and 70D support touch; the 6D uses the D-pad.
 The capture baseline is **3:2 Open Gate / 3×3 MLV**. Crop Mood and 1×3 UHD are
 not included. On the **70D only**, an experimental 60p option switches to
 Canon's native 720p60 5×3 readout (16:9 raw, 1832 × 616-class, needs a 1.67×
-vertical stretch in post); it is not yet validated on a physical 70D.
+vertical stretch in post); it is not yet validated on a physical 70D. The same
+70D-only experimental area includes the GPL **PUNCH5X** 1×/5× punch-in
+(`punch5x.mo`, with REC5X's zoom-switch recorder change merged into
+`mlv_lite.mo`). It works only in 1080p 24/25p, is driven by the Canon Magnify
+button, and is inactive in the 60p mode.
 
 ## Limitations
 
 - 700D is experimental; use 3:2 Open Gate / 3×3 only.
 - 70D experimental 60p: 720p line-skipped raw only, needs a fast card/overclock
   and a 1.67× vertical stretch in post; real camera test still pending.
+- 70D experimental punch-in (PUNCH5X + REC5X): 1080p 24/25p only; the recorded
+  punch-in is ~3× while Canon's screen shows 5×; a few frames are dropped at
+  each switch.
 - Some prototype rows are not wired to camera settings; use stock ML menus for
   those.
 - Cropmark drawing has been intermittent on the 70D; a half-shutter press may be

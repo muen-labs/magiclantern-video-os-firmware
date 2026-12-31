@@ -44,6 +44,8 @@
 
 #define __MLV_LITE_C__
 
+/* REC5X - 70D zoom-switch build of mlv_lite (with PUNCH5X): see "1x/5x while recording" below.
+ * Patched from magiclantern_simplified @ 1a0600a mlv_lite.c. */
 #include <module.h>
 #include <dryos.h>
 #include <property.h>
@@ -177,6 +179,18 @@ static int raw_auto_beeps_allowed(void)
 }
 
 static CONFIG_INT("raw.output_format", output_format, 3);
+
+/* ---------------------------------------------------------------------------
+ * 1x/5x while recording (70D only): CROP60's "5x punch-in" switches Canon between its 1x
+ * readout (1984 x 1250 raw, 3x3 binned) and its real 5x readout (3616 x 1346 raw, 1:1) in the
+ * middle of a clip. Stock mlv_lite ends the clip as soon as the raw size changes. With this
+ * option on, the clip goes on: the output size stays the same, each frame is taken from the
+ * centre of whatever Canon delivers, and the few frames while Canon switches are left out.
+ * The full-size capture buffer is made big enough for the 5x frame from the start.
+ * ------------------------------------------------------------------------ */
+static CONFIG_INT("raw.zoom_switch", zoom_switch, 1);
+#define SW_MAX_W 3616                       /* Canon's 70D 5x raw frame (CROP60: C5X_BR 0x054401D3) */
+#define SW_MAX_H 1346
 #define OUTPUT_14BIT_NATIVE 0
 #define OUTPUT_12BIT_UNCOMPRESSED 1
 #define OUTPUT_10BIT_UNCOMPRESSED 2
@@ -193,6 +207,13 @@ static const int bpp_container[] = { 14, 12, 10, 14, 14, 14, 14, 14, 14 };
 
 #define BPP     bpp_container[output_format]
 #define BPP_D   (raw_digital_gain_ok() ? bpp_digital_gain() : 14)
+
+static int zoom_switch_possible(void);
+
+/* PUNCH5X: Canon's real 5x window (start column, first row); ret_0 = unknown if not loaded */
+extern WEAK_FUNC(ret_0) int punch5x_get_window(int * col0, int * row0);
+void get_afframe_pos(int W, int H, int * x, int * y);
+void get_afframe_sensor_res(int * W, int * H);
 
 static int bpp_digital_gain()
 {
@@ -329,6 +350,9 @@ struct frame_slot
     int payload_size;   /* size effectively used by image data */
     int frame_number;   /* from 0 to n */
     int is_meta;        /* when used by some other module and does not contain VIDF, disables consistency checks used for video frame slots */
+    int src_w;          /* zoom switch: raw width of the full-size frame this slot was captured from */
+    int src_pitch;      /* ... its pitch in bytes */
+    int sx, sy;         /* ... and the crop offsets used for it */
     enum {
         SLOT_FREE,          /* available for image capture */
         SLOT_RESERVED,      /* it may become available when resizing the previous slots */
@@ -344,6 +368,7 @@ static GUARDED_BY(settings_sem) struct memSuite * srm_mem_suite = 0;
 
 static GUARDED_BY(settings_sem) void * fullsize_buffers[2];         /* original image, before cropping, double-buffered */
 static GUARDED_BY(LiveViewTask) int fullsize_buffer_pos = 0;        /* which of the full size buffers (double buffering) is currently in use */
+static int sw_buf_size = 0;                                         /* zoom switch: size of each full-size buffer */
 
 // Protect frame slots and the write queue, for card spanning
 static struct semaphore *write_queue_sem = NULL;
@@ -1508,6 +1533,7 @@ void free_buffers()
     configured_max_frame_size = 0;
     configured_fullres_buf_size = 0;
     configured_pre_recording_settings = 0;
+    sw_buf_size = 0;
     total_slot_count = 0;
     valid_slot_count = 0;
 
@@ -1570,6 +1596,12 @@ int setup_buffers()
      * todo: double-check (for now, allocate a bit more, just in case)
      */
     int fullres_buf_size = raw_info.width * (raw_info.height + 2) * BPP/8;
+
+    /* zoom switch: the full-size buffer must also hold Canon's 5x frame */
+    if (zoom_switch_possible())
+    {
+        fullres_buf_size = MAX(fullres_buf_size, SW_MAX_W * (SW_MAX_H + 2) * BPP/8);
+    }
 
     int pre_recording_settings = pre_record | (rec_trigger << 8);
 
@@ -1672,6 +1704,7 @@ int setup_buffers()
 
     configured_max_frame_size = max_frame_size;
     configured_fullres_buf_size = fullres_buf_size;
+    sw_buf_size = fullres_buf_size;
     configured_pre_recording_settings = pre_recording_settings;
     return 1;
 }
@@ -2575,6 +2608,270 @@ void FAST pre_record_vsync_step()
     }
 }
 
+/* ---------------------------------------------------------------------------
+ * zoom switch (see the comment at raw.zoom_switch)
+ * ------------------------------------------------------------------------ */
+static int zoom_switch_possible(void)
+{
+    return zoom_switch && is_camera("70D", "*") && is_movie_mode()
+        && video_mode_resolution == 0 && !FRAMING_PANNING;
+}
+
+enum { SW_OK = 0, SW_WAIT = 1, SW_PRIME = 2 };
+static volatile int sw_active = 0;          /* this clip may switch */
+static int sw_w = 0, sw_h = 0;              /* raw size of the frames captured now */
+static int sw_pend_w = 0, sw_pend_h = 0;    /* new size while it settles */
+static int sw_stable = 0, sw_wait = 0;
+static int sw_state = SW_OK;
+static int sw_zoom = 0;                     /* lv_dispsize at the last vsync */
+static int sw_bpp = 14;                     /* bits per pixel in the full-size buffers (whole clip) */
+static volatile int sw_switches = 0, sw_skipped = 0;
+static volatile int sw_fail = 0;            /* why the clip was stopped (0 = it wasn't) */
+static volatile int sw_dropped = 0, sw_drop_err = 0;   /* frames that didn't compress (left out) */
+static int sw_fail_w = 0, sw_fail_h = 0;
+#define SW_EV 32
+static int sw_ev_frame[SW_EV], sw_ev_w[SW_EV], sw_ev_h[SW_EV], sw_ev_sx[SW_EV], sw_ev_sy[SW_EV], sw_ev_skip[SW_EV];
+static int sw_ev_aim[SW_EV], sw_ev_c0[SW_EV], sw_ev_r0[SW_EV], sw_ev_bx[SW_EV], sw_ev_by[SW_EV];
+static int sw_ev_n = 0;
+
+/* raw size from Canon's registers, as raw.c computes it on the 70D (column factor 8, height - 1) */
+static int sw_read_res(int * w, int * h)
+{
+    uint32_t tl = shamem_read(0xC0F06800);
+    uint32_t br = shamem_read(0xC0F06804);
+    int ww = ((int)(br & 0xFFFF) - (int)(tl & 0xFFFF)) * 8;
+    int hh = (int)(br >> 16) - (int)(tl >> 16) - 1;
+    if (ww < 320 || hh < 160 || ww > 6000 || hh > 4000) return 0;
+    *w = ww; *h = hh;
+    return 1;
+}
+
+static int sw_aimed = 0;                    /* last crop: centred on the AF box (1) or on the frame (0) */
+static int sw_win_c0 = -1, sw_win_r0 = -1, sw_box_x = -1, sw_box_y = -1;
+
+/* crop offsets for a w x h raw frame: 1x = centred; 5x = centred on the AF box (= what Canon's
+ * 5x screen shows) inside Canon's real window (from PUNCH5X), clamped at its edges. Canon only
+ * moves its 5x window when the box would leave it, so a centred box sits ~1000 columns right of
+ * the window's centre (v1.1 field: recording left of the screen). 0 = doesn't fit. */
+static int sw_target(int w, int h, int * sx, int * sy)
+{
+    /* 70D margins: left 144, top 28; right 8 in 1x; in 5x raw.c says 0, but Canon's 5x frame
+     * (3616 raw) has only 3464 picture columns (CROP60 V-probes): 8 non-picture columns on the
+     * right - a crop that reached them made the lossless encoder fail (field v1.2/v1.3,
+     * "Compression error -3"). 16 kept clear in 5x. */
+    int x1 = 144, y1 = 28, x2 = w - (w < 2400 ? 8 : 16), y2 = h;
+    int left = (x1 + 7) & ~7, right = x2 & ~7, top = (y1 + 1) & ~1;
+    int max_x = right - left, max_y = (y2 - y1) & ~1;
+    if (res_x > max_x || res_y > max_y) return 0;
+    *sx = left + (max_x - res_x) / 2;
+    *sy = top + (max_y - res_y) / 2;
+    sw_aimed = 0;
+    int c0 = 0, r0 = 0, W = 0, H = 0, bx = 0, by = 0;
+    if (w >= 2400 && punch5x_get_window(&c0, &r0))
+    {
+        get_afframe_sensor_res(&W, &H);
+        if (W > 0 && H > 0)
+        {
+            get_afframe_pos(W, H, &bx, &by);
+            /* raw column left <-> sensor column c0, raw row top <-> sensor row r0 */
+            int ax = left + (bx - c0) - res_x / 2;
+            int ay = top + (by - r0) - res_y / 2;
+            *sx = COERCE(ax, left, left + max_x - res_x) & ~7;
+            *sy = COERCE(ay, top, top + max_y - res_y) & ~1;
+            sw_aimed = 1;
+            sw_win_c0 = c0; sw_win_r0 = r0; sw_box_x = bx; sw_box_y = by;
+        }
+    }
+    return 1;
+}
+
+/* does a w x h raw frame fit the full-size buffers, and the output size? crop offsets */
+static int sw_fit(int w, int h, int * sx, int * sy)
+{
+    if (!sw_target(w, h, sx, sy)) { sw_fail = 2; return 0; }
+    if (w * (h + 2) / 8 * sw_bpp > sw_buf_size) { sw_fail = 3; return 0; }
+    return 1;
+}
+
+/* for PUNCH5X: the output size (what a punch-in records), 0 if not known yet */
+int rec5x_get_res(int * w, int * h)
+{
+    if (res_x <= 0 || res_y <= 0) return 0;
+    *w = res_x;
+    *h = res_y;
+    return 1;
+}
+
+/* RawRecTask, before the vsync hook starts capturing */
+static void sw_init(void)
+{
+    sw_bpp = raw_info.bits_per_pixel;
+    sw_w = raw_info.width;
+    sw_h = raw_info.height;
+    sw_state = SW_OK;
+    sw_zoom = lv_dispsize;
+    sw_switches = sw_skipped = sw_fail = sw_ev_n = 0;
+    sw_dropped = sw_drop_err = 0;
+    int w, h;
+    sw_active = zoom_switch_possible() && sw_buf_size > 0
+        && sw_read_res(&w, &h) && w == sw_w && h == sw_h
+        && sw_w * (sw_h + 2) / 8 * sw_bpp <= sw_buf_size;
+    printf("Zoom switch: %s (raw %dx%d, buffers %s)\n", sw_active ? "on" : "off", sw_w, sw_h, format_memory_size(sw_buf_size));
+}
+
+static void sw_event(int skipped_now)
+{
+    if (sw_ev_n >= SW_EV) return;
+    sw_ev_frame[sw_ev_n] = frame_count; sw_ev_w[sw_ev_n] = sw_w; sw_ev_h[sw_ev_n] = sw_h;
+    sw_ev_sx[sw_ev_n] = skip_x; sw_ev_sy[sw_ev_n] = skip_y; sw_ev_skip[sw_ev_n] = skipped_now;
+    sw_ev_aim[sw_ev_n] = sw_aimed; sw_ev_c0[sw_ev_n] = sw_win_c0; sw_ev_r0[sw_ev_n] = sw_win_r0;
+    sw_ev_bx[sw_ev_n] = sw_box_x; sw_ev_by[sw_ev_n] = sw_box_y;
+    sw_ev_n++;
+}
+
+/* vsync, while recording: 1 = capture this frame, 0 = leave it out, -1 = stop the clip */
+static REQUIRES(LiveViewTask)
+int FAST sw_vsync(void)
+{
+    if (!sw_active)
+    {
+        return raw_lv_settings_still_valid() ? 1 : -1;
+    }
+
+    if (!lv || !raw_lv_is_enabled()) { sw_fail = 1; return -1; }
+
+    int zoom_changed = (lv_dispsize != sw_zoom);
+    sw_zoom = lv_dispsize;
+
+    int w = 0, h = 0;
+    int ok = sw_read_res(&w, &h);
+
+    if (sw_state == SW_OK)
+    {
+        if (ok && w == sw_w && h == sw_h && !zoom_changed)
+        {
+            /* 5x: the AF box (and Canon's window) may move during the clip - follow it */
+            static int follow = 0;
+            if (w >= 2400 && ++follow >= 8)
+            {
+                follow = 0;
+                int sx, sy;
+                if (sw_target(w, h, &sx, &sy) && (ABS(sx - skip_x) >= 8 || ABS(sy - skip_y) >= 2))
+                {
+                    skip_x = sx; skip_y = sy;
+                    sw_event(-1);
+                }
+            }
+            return 1;
+        }
+        /* Canon is switching: leave frames out until the new size has settled */
+        sw_state = SW_WAIT;
+        sw_pend_w = w; sw_pend_h = h;
+        sw_stable = 0; sw_wait = 0;
+        sw_skipped++;
+        return 0;
+    }
+
+    sw_skipped++;
+
+    if (sw_state == SW_PRIME)
+    {
+        /* one more frame left out: the full-size buffer that gets compressed next
+         * must have been filled with the new size */
+        sw_state = SW_OK;
+        return 0;
+    }
+
+    /* SW_WAIT */
+    if (++sw_wait > 24 * 5) { sw_fail = 4; sw_fail_w = w; sw_fail_h = h; return -1; }
+    if (!ok || w != sw_pend_w || h != sw_pend_h || zoom_changed)
+    {
+        sw_pend_w = w; sw_pend_h = h;
+        sw_stable = 0;
+        return 0;
+    }
+    /* fast: a known 70D size (1x 1984x1250, 5x 3616x1346) that differs from the old one is
+     * taken as soon as it is seen once more; anything else (the old size while Canon still
+     * switches, odd sizes in between) must be the same for 3 frames - as in "safe" */
+    int known = (w == 1984 && h == 1250) || (w == 3616 && h == 1346);
+    int changed = (w != sw_w || h != sw_h);
+    int need = (zoom_switch == 1 && known && changed) ? 1 : 3;
+    if (++sw_stable < need) return 0;
+
+    int sx, sy;
+    if (!sw_fit(w, h, &sx, &sy)) { sw_fail_w = w; sw_fail_h = h; return -1; }
+    int skipped_here = sw_wait + 2;     /* the first one, the waits, and the priming one */
+    sw_w = w; sw_h = h;
+    skip_x = sx; skip_y = sy;
+    if (changed)
+    {
+        sw_switches++;
+        sw_event(skipped_here);
+    }
+    sw_state = SW_PRIME;
+    return 0;
+}
+
+/* may the next frame be written into our full-size buffer? (Canon's size right now) */
+static REQUIRES(LiveViewTask)
+int FAST sw_redirect_ok(void)
+{
+    if (!sw_active) return 1;
+    int w, h;
+    if (!sw_read_res(&w, &h)) return 0;
+    return w * h / 8 * sw_bpp <= sw_buf_size;
+}
+
+/* RawRecTask, after the clip: say what happened (and keep a log if built with -DREC5X_LOG=1) */
+#ifndef REC5X_LOG
+#define REC5X_LOG 0
+#endif
+static void sw_report(void)
+{
+    if (!sw_active && !sw_dropped) return;
+    if (REC5X_LOG && (sw_fail || sw_switches || sw_dropped))
+    {
+        FILE * f = FIO_CreateFileOrAppend("ML/LOGS/MLV_ZOOM.LOG");
+        if (f)
+        {
+            char line[128];
+            int n = snprintf(line, sizeof(line), "clip %s: %dx%d, start raw %dx%d, %d switches, %d frames left out, stop %d (%dx%d)\n",
+                raw_movie_filename ? raw_movie_filename : "?", res_x, res_y, raw_info.width, raw_info.height, sw_switches, sw_skipped, sw_fail, sw_fail_w, sw_fail_h);
+            FIO_WriteFile(f, line, n);
+            if (sw_dropped)
+            {
+                n = snprintf(line, sizeof(line), "  %d frames didn't compress (error %d) and were left out\n", sw_dropped, sw_drop_err);
+                FIO_WriteFile(f, line, n);
+            }
+            for (int i = 0; i < sw_ev_n; i++)
+            {
+                if (sw_ev_skip[i] >= 0)
+                    n = snprintf(line, sizeof(line), "  at frame %d: raw %dx%d, crop from %d,%d, %d frames left out%s\n",
+                        sw_ev_frame[i], sw_ev_w[i], sw_ev_h[i], sw_ev_sx[i], sw_ev_sy[i], sw_ev_skip[i], sw_ev_aim[i] ? ", on the AF box" : "");
+                else
+                    n = snprintf(line, sizeof(line), "  at frame %d: box moved, crop from %d,%d\n", sw_ev_frame[i], sw_ev_sx[i], sw_ev_sy[i]);
+                FIO_WriteFile(f, line, n);
+                if (sw_ev_aim[i])
+                    n = snprintf(line, sizeof(line), "    5x window columns %d.., rows %d..; AF box %d,%d\n", sw_ev_c0[i], sw_ev_r0[i], sw_ev_bx[i], sw_ev_by[i]);
+                else
+                    n = 0;
+                if (n > 0) FIO_WriteFile(f, line, n);
+            }
+            FIO_CloseFile(f);
+        }
+    }
+    if (sw_fail == 2)
+        NotifyBox(8000, "Zoom switch: %dx%d doesn't fit in the\n%dx%d frame - use a width up to 1832.", res_x, res_y, sw_fail_w, sw_fail_h);
+    else if (sw_fail == 3)
+        NotifyBox(8000, "Zoom switch: raw %dx%d too big for the buffer.", sw_fail_w, sw_fail_h);
+    else if (sw_fail == 4)
+        NotifyBox(8000, "Zoom switch: raw size didn't settle (%dx%d).", sw_fail_w, sw_fail_h);
+    else if (sw_dropped)
+        NotifyBox(6000, "Zoom switch: %d switches, %d frames left out,\n%d frames didn't compress (left out too).", sw_switches, sw_skipped, sw_dropped);
+    else if (sw_switches)
+        NotifyBox(4000, "Zoom switch: %d switches, %d frames left out.", sw_switches, sw_skipped);
+}
+
 #define FRAME_SENTINEL 0xA5A5A5A5 /* for double-checking EDMAC operations */
 
 static REQUIRES(LiveViewTask)
@@ -2794,7 +3091,7 @@ static void compress_task()
 
             int compressed_size = lossless_compress_raw_rectangle(
                 outSuite, fullSizeBuffer,
-                raw_info.width, (skip_x + 7) & ~7, skip_y & ~1,
+                slots[slot_index].src_w, (slots[slot_index].sx + 7) & ~7, slots[slot_index].sy & ~1,
                 res_x, res_y
             );
 
@@ -2803,8 +3100,18 @@ static void compress_task()
              * unlikely to cause actual trouble - silence them for now */
             if (compressed_size < 0 && !RAW_IS_IDLE)
             {
-                printf("Compression error %d at frame %d\n", compressed_size, frame_count-1);
-                ASSERT(0);
+                /* zoom-switch build: leave this one frame out (its block becomes a NULL block,
+                 * which MLV readers skip) instead of an ASSERT and a broken slot (stock code
+                 * went on to shrink the slot to a negative size) */
+                printf("Compression error %d at frame %d - frame left out\n", compressed_size, frame_count-1);
+                sw_dropped++;
+                sw_drop_err = compressed_size;
+                DeleteMemorySuite(outSuite);
+                shrink_slot(slot_index, 0);
+                mlv_set_type((mlv_hdr_t *) slots[slot_index].ptr, "NULL");
+                frame_fake_edmac_check(slot_index);
+                slots[slot_index].status = SLOT_FULL;
+                continue;
             }
 
             DeleteMemorySuite(outSuite);
@@ -2846,7 +3153,7 @@ static void compress_task()
             edmac_active = 1;
             edmac_copy_rectangle_cbr_start(
                 (void*)out_ptr, fullSizeBuffer,
-                raw_info.pitch, (skip_x + 7)/8*BPP, skip_y/2*2,
+                slots[slot_index].src_pitch, (slots[slot_index].sx + 7)/8*BPP, slots[slot_index].sy/2*2,
                 res_x * BPP/8, 0, 0,
                 res_x * BPP/8, res_y,
                 &edmac_cbr_r, &edmac_cbr_w, NULL
@@ -2911,6 +3218,10 @@ void process_frame(int next_fullsize_buffer_pos)
     {
         /* okay */
         slots[capture_slot].frame_number = frame_count;
+        slots[capture_slot].src_w     = sw_active ? sw_w : raw_info.width;
+        slots[capture_slot].src_pitch = sw_active ? sw_w * sw_bpp / 8 : raw_info.pitch;
+        slots[capture_slot].sx        = skip_x;
+        slots[capture_slot].sy        = skip_y;
         slots[capture_slot].status = SLOT_CAPTURING;
         frame_add_checks(capture_slot);
 
@@ -2970,16 +3281,23 @@ unsigned int FAST raw_rec_vsync_cbr(unsigned int unused)
     panning_update();
 
     if (!RAW_IS_RECORDING) return 0;
-    if (!raw_lv_settings_still_valid()) { raw_recording_state = RAW_FINISHING; return 0; }
+    int sw = sw_vsync();    /* zoom switch; without it: stop when the raw size changes */
+    if (sw < 0) { raw_recording_state = RAW_FINISHING; return 0; }
     if (buffer_full) return 0;
     
     /* double-buffering */
-    raw_lv_redirect_edmac(fullsize_buffers[fullsize_buffer_pos % 2]);
+    if (sw_redirect_ok())
+    {
+        raw_lv_redirect_edmac(fullsize_buffers[fullsize_buffer_pos % 2]);
+    }
 
     /* advance to next buffer for the upcoming capture */
     int next_fullsize_buffer_pos = (fullsize_buffer_pos + 1) % 2;
 
-    process_frame(next_fullsize_buffer_pos);
+    if (sw > 0)
+    {
+        process_frame(next_fullsize_buffer_pos);
+    }
 
     fullsize_buffer_pos = next_fullsize_buffer_pos;
 
@@ -3452,6 +3770,7 @@ void raw_video_rec_task(uint32_t card_index)
         update_resolution_params();
         setup_buffers();
         setup_bit_depth();
+        sw_init();
         give_semaphore(settings_sem);
 
         /* create output file */
@@ -3944,6 +4263,8 @@ abort_and_check_early_stop:
 cleanup:
     if (f)
         finish_chunk(f, card_index);
+    if (card_index == 0)
+        sw_report();
     if (!written_total[card_index]
         && raw_movie_filename != NULL)
     {
@@ -4121,6 +4442,14 @@ static struct menu_entry raw_video_menu[] =
                 .max = 1,
                 .help  = "Span video file over SD + CF cards.",
                 .help2 = "Can increase write speed.",
+            },
+            {
+                .name = "1x/5x while recording",
+                .priv = &zoom_switch,
+                .max = 2,
+                .choices = CHOICES("OFF", "ON (fast)", "ON (safe)"),
+                .help = "70D + CROP60 5x punch-in: keep recording when Canon switches 1x <-> 5x.",
+                .help2 = "fast: usually 3 frames left out per switch, safe: 5 (new size seen 3 times).",
             },
             {
                 .name = "Digital dolly",
@@ -4642,6 +4971,7 @@ MODULE_CBRS_START()
 MODULE_CBRS_END()
 
 MODULE_CONFIGS_START()
+    MODULE_CONFIG(zoom_switch)
     MODULE_CONFIG(raw_video_enabled)
     MODULE_CONFIG(resolution_index_x)
     MODULE_CONFIG(res_x_fine)
