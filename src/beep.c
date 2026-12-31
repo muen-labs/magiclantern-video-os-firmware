@@ -3,6 +3,7 @@
 #include "bmp.h"
 #include "math.h"
 #include "config.h"
+#include "raw.h"
 #define _beep_c_
 #include "property.h"
 #include "cache_hacks.h"
@@ -53,6 +54,13 @@ static void generate_beep_tone(int16_t* buf, int N, int freq, int wavetype);
 
 static int is_safe_to_beep()
 {
+    /* Never drive ASIF from the UI while a recording is in progress.  On the
+     * 70D the stop callback can time out and assert in ASIF.c (ERR 70), and
+     * sound_recording_enabled() is not a reliable guard for RAW movie mode
+     * (it reports "no sound option" for raw video). */
+    if (RECORDING)
+        return 0;
+
     if (audio_recording)
     {
         /* do not beep while recording WAV */
@@ -66,7 +74,9 @@ static int is_safe_to_beep()
     }
     
     #ifndef CONFIG_AUDIO_CONTROLS
-    if (lv && is_movie_mode() && sound_recording_enabled() && !beep_in_movie_mode)
+    if (lv && is_movie_mode() &&
+        (sound_recording_enabled() || raw_lv_is_enabled()) &&
+        !beep_in_movie_mode)
     {
         /* do not beep in movie mode LiveView => breaks Canon audio */
         /* cameras with ML audio controls should be able to restore audio functionality */

@@ -62,7 +62,7 @@ extern int beep_enabled;
  * beep_enabled.  The host test has no audio backend. */
 static void videoos_feedback_beep(void)
 {
-    if (beep_enabled && videoos_menu_beep)
+    if (beep_enabled && videoos_menu_beep && !__recording && !__recording_custom)
         beep();
 }
 #else
