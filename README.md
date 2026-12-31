@@ -26,8 +26,8 @@ to real Magic Lantern settings.
 > and 6D modes. See [CANON-VIDEO-MENU-6D.md](CANON-VIDEO-MENU-6D.md).
 >
 > **EOS M app HUD branch — 2026-12-23 (5× focus zoom added 2026-12-31).**
-> This branch also includes the experimental EOS M app HUD: four right-side
-> circular controls, including a **5×** LiveView focus-zoom toggle, a
+> This branch also includes the experimental EOS M app HUD: one evenly spaced
+> rail of four right-side circular controls, including a **5×** LiveView focus-zoom toggle, a
 > long-press-Trash VideoOS menu shortcut, a long-press-Q quick-overlay landing,
 > a 12 px top/left/right red tally frame and a six-toggle LVGL quick-overlay modal.
 >

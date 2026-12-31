@@ -27,7 +27,8 @@ On-camera button:
 - **Long-press Trash** — opens the normal Video OS menu.
 - **Q** — Back inside Video OS or close the quick landing.
 
-HUD touch buttons on the right side (shown in Movie LiveView while not recording):
+HUD touch buttons in one evenly spaced vertical rail on the right side (shown
+in Movie LiveView while not recording):
 
 - **Q** (top) — opens Canon's Q screen.
 - **Layout-grid** (second) — opens the six-toggle quick landing.

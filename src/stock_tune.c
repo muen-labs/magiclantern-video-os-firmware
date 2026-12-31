@@ -29,10 +29,14 @@
 #define ST_X 646
 #define ST_HIT_PAD 8
 
-#define ST_Q_Y 116
-#define ST_VIDEO_Y 202
-#define ST_TOUCH_Y 288
-#define ST_ZOOM_Y 374
+/* One evenly spaced rail between the 66 px top strip and Canon's bottom bar
+ * at 429 px: 26 px above, 26 px between controls, 27 px below. */
+#define ST_RAIL_Y 92
+#define ST_RAIL_STEP 84
+#define ST_Q_Y ST_RAIL_Y
+#define ST_VIDEO_Y (ST_Q_Y + ST_RAIL_STEP)
+#define ST_TOUCH_Y (ST_VIDEO_Y + ST_RAIL_STEP)
+#define ST_ZOOM_Y (ST_TOUCH_Y + ST_RAIL_STEP)
 
 /* Touch settings popup: a horizontal rail of five large icon targets. */
 #define ST_TILE 64
@@ -194,7 +198,7 @@ static void st_draw_buttons(void)
 {
     st_draw_q_button(ST_X, ST_Q_Y);
 
-    /* Requested order: row 2 = layout-grid, row 3 = VideoOS/settings-2. */
+    /* Rail order: Q, layout-grid, VideoOS/settings-2, 5x. */
     st_circle_fill(COLOR_TRANSPARENT_BLACK, ST_X, ST_VIDEO_Y, ST_W);
     st_draw_layout_grid_icon(ST_X, ST_VIDEO_Y);
 
