@@ -52,9 +52,11 @@ SYMBOLS = [
     0xE589,  # Lucide columns-4: quick overlay, custom zebra glyph
     0xE468,  # Lucide user-round: quick overlay, custom half-filled false color
     0xE29E,  # Lucide focus: quick overlay
+    0xE1B6,  # Lucide zoom-in: quick overlay Magic Zoom
     0xE7C8,  # Lucide chart-radar: quick overlay
     0xE2A3,  # Lucide chart-column: quick overlay
     0xE60D,  # Lucide chart-spline: quick overlay
+    0xE0AC,  # Lucide crosshair: quick overlay Spotmeter
     0xF00D,  # FontAwesome times: quick overlay close X
     0xE2A1,  # Lucide undo-2: quick landing Back
 ]

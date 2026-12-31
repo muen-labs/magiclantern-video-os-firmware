@@ -235,14 +235,14 @@ struct canon_ui
     lv_obj_t *g43, *g169, *g239;
     lv_obj_t *g43_label, *g169_label, *g239_label;
 
-    /* Quick landing: six overlay toggles plus Video OS / Settings actions. */
+    /* Quick landing: eight overlay toggles in a 4x2 grid plus actions. */
     int quick_modal;
     int quick_focus;
     int quick_touch_latched;
     lv_obj_t *quick;
-    lv_obj_t *quick_button[6];
-    lv_obj_t *quick_glyph[6];
-    lv_obj_t *quick_name[6];
+    lv_obj_t *quick_button[8];
+    lv_obj_t *quick_glyph[8];
+    lv_obj_t *quick_name[8];
     lv_obj_t *quick_action[3];
     lv_obj_t *quick_action_label[3];
     lv_obj_t *quick_action_icon;   /* Video OS icon, separate so it can be themed */
@@ -251,11 +251,12 @@ struct canon_ui
 static struct canon_ui v;
 static int home_active = 0;
 
-#define QUICK_MODAL_COUNT 6
+#define QUICK_MODAL_COUNT 8
+#define QUICK_MODAL_COLUMNS 4
 #define QUICK_ACTION_COUNT 3
 #define QUICK_MODAL_TILE  80
 #define QUICK_MODAL_GAP   44
-#define QUICK_MODAL_X     196
+#define QUICK_MODAL_X     134
 #define QUICK_MODAL_Y     118
 #define QUICK_ACTION_W        164
 #define QUICK_ACTION_H        48
@@ -289,9 +290,11 @@ static const struct quick_item quick_items[QUICK_MODAL_COUNT] =
     { "zebras",      "Zebras",       "Zebra",        "\xEE\x96\x89", 0xE589 },
     { "falseColor",  "False color",  "False color",  "\xEE\x91\xA8", 0xE468 },
     { "focusPeak",   "Focus Peak",   "Focus peak",   "\xEE\x8A\x9E", 0xE29E },
+    { "magicZoom",   "Magic Zoom",   "Magic Zoom",   "\xEE\x86\xB6", 0xE1B6 },
     { "vectorscope", "Vectorscope",  "Vectorscope",  "\xEE\x9F\x88", 0xE7C8 },
     { "histogram",   "Histogram",    "Histogram",    "\xEE\x8A\xA3", 0xE2A3 },
     { "waveform",    "Waveform",     "Waveform",     "\xEE\x98\x8D", 0xE60D },
+    { "spotmeter",   "Spotmeter",    "Spotmeter",    "\xEE\x82\xAC", 0xE0AC },
 };
 
 static lv_color_t canon_colour(uint32_t rgb)
@@ -1879,7 +1882,15 @@ static void quick_modal_update(void)
 static void quick_modal_toggle(int i)
 {
     if (i < 0 || i >= QUICK_MODAL_COUNT) return;
-    overlay_toggle_write(quick_items[i].id, !quick_modal_value(i));
+    int on = !quick_modal_value(i);
+    int written = overlay_toggle_write(quick_items[i].id, on);
+    if (written == 1 && on && strcmp(quick_items[i].id, "magicZoom") == 0)
+    {
+        /* Make the quick Magic Zoom tile immediately visible regardless of
+         * the camera's saved trigger mode.  The Overlay page still offers
+         * Zoom.REC, Focus+ZREC, ZoomIn (+) and Always On. */
+        menu_set_value_from_script("Magic Zoom", "Trigger mode", 4);
+    }
     quick_modal_update();
 }
 
@@ -1975,8 +1986,8 @@ int canon_menu_quick_modal_touch(int x, int y)
 
     for (int i = 0; i < QUICK_MODAL_COUNT; i++)
     {
-        int col = i % 3;
-        int row = i / 3;
+        int col = i % QUICK_MODAL_COLUMNS;
+        int row = i / QUICK_MODAL_COLUMNS;
         int bx = QUICK_MODAL_X + col * (QUICK_MODAL_TILE + QUICK_MODAL_GAP);
         int by = QUICK_MODAL_Y + row * (QUICK_MODAL_TILE + QUICK_MODAL_GAP);
         int px = x - (bx + QUICK_MODAL_TILE / 2);
@@ -2134,14 +2145,14 @@ void canon_menu_build(lv_obj_t *screen)
     set_hidden(v.g239_label, 1);
     set_hidden(v.preview, 1);
 
-    /* Quick landing: six overlay toggles + Video OS and ML Settings. */
+    /* Quick landing: eight overlay toggles in a 4x2 grid + actions. */
     v.quick = make_box(v.root, C_SCREEN, 0, 0, 720, 480);
     lv_obj_set_style_bg_opa(v.quick, LV_OPA_TRANSP, LV_PART_MAIN);
 
     for (int i = 0; i < QUICK_MODAL_COUNT; i++)
     {
-        int col = i % 3;
-        int row = i / 3;
+        int col = i % QUICK_MODAL_COLUMNS;
+        int row = i / QUICK_MODAL_COLUMNS;
         int bx = QUICK_MODAL_X + col * (QUICK_MODAL_TILE + QUICK_MODAL_GAP);
         int by = QUICK_MODAL_Y + row * (QUICK_MODAL_TILE + QUICK_MODAL_GAP);
 
@@ -2321,10 +2332,10 @@ int canon_menu_key(enum menu_renderer_key key)
             int left = key == MENU_RENDERER_KEY_LEFT;
             if (v.quick_focus < QUICK_MODAL_COUNT)
             {
-                int row = v.quick_focus / 3;
-                int col = v.quick_focus % 3;
-                col = (col + (left ? 2 : 1)) % 3;
-                v.quick_focus = row * 3 + col;
+                int row = v.quick_focus / QUICK_MODAL_COLUMNS;
+                int col = v.quick_focus % QUICK_MODAL_COLUMNS;
+                col = (col + (left ? QUICK_MODAL_COLUMNS - 1 : 1)) % QUICK_MODAL_COLUMNS;
+                v.quick_focus = row * QUICK_MODAL_COLUMNS + col;
             }
             else
             {
@@ -2335,19 +2346,27 @@ int canon_menu_key(enum menu_renderer_key key)
         }
         else if (key == MENU_RENDERER_KEY_UP)
         {
-            if (v.quick_focus < 3)
+            if (v.quick_focus < QUICK_MODAL_COLUMNS)
                 ; /* top row: stay */
             else if (v.quick_focus < QUICK_MODAL_COUNT)
-                v.quick_focus -= 3;
+                v.quick_focus -= QUICK_MODAL_COLUMNS;
             else
-                v.quick_focus = 3 + (v.quick_focus - QUICK_MODAL_COUNT);
+            {
+                /* Video OS lands under bottom column 1; Settings and X align
+                 * with bottom columns 2 and 3. */
+                int pos = v.quick_focus - QUICK_MODAL_COUNT;
+                v.quick_focus = QUICK_MODAL_COLUMNS + (pos == 0 ? 1 : pos + 1);
+            }
         }
         else if (key == MENU_RENDERER_KEY_DOWN)
         {
-            if (v.quick_focus < 3)
-                v.quick_focus += 3;
+            if (v.quick_focus < QUICK_MODAL_COLUMNS)
+                v.quick_focus += QUICK_MODAL_COLUMNS;
             else if (v.quick_focus < QUICK_MODAL_COUNT)
-                v.quick_focus = QUICK_MODAL_COUNT + (v.quick_focus % 3);
+            {
+                int col = v.quick_focus % QUICK_MODAL_COLUMNS;
+                v.quick_focus = QUICK_MODAL_COUNT + (col >= 2 ? col - 1 : 0);
+            }
             /* bottom action buttons: stay */
         }
         else if (key == MENU_RENDERER_KEY_SET)

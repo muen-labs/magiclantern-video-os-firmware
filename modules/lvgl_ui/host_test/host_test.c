@@ -682,7 +682,8 @@ static int host_overlay_global_draw = 3, host_overlay_zebras = 0;
 static int host_overlay_zebra_over = 99, host_overlay_zebra_under = 0;
 static int host_overlay_zebra_space = 0, host_overlay_zebra_rec = 0;
 static int host_overlay_focus_peak = 0, host_overlay_focus_threshold = 5;
-static int host_overlay_magic_zoom = 0, host_overlay_ghost = 0, host_overlay_level = 0;
+static int host_overlay_magic_zoom = 0, host_overlay_magic_zoom_trigger = 3;
+static int host_overlay_ghost = 0, host_overlay_level = 0;
 static int host_overlay_false_color = 0, host_overlay_histogram = 0, host_overlay_histogram_type = 0;
 static int host_overlay_waveform = 0, host_overlay_waveform_size = 0;
 static int host_overlay_vectorscope = 0, host_overlay_spotmeter = 0;
@@ -750,6 +751,7 @@ int menu_set_value_from_script(const char *menu, const char *entry, int value)
     else if (strcmp(menu, "Overlay") == 0 && strcmp(entry, "Waveform") == 0) host_overlay_waveform = value;
     else if (strcmp(menu, "Overlay") == 0 && strcmp(entry, "Vectorscope") == 0) host_overlay_vectorscope = value;
     else if (strcmp(menu, "Overlay") == 0 && strcmp(entry, "Spotmeter") == 0) host_overlay_spotmeter = value;
+    else if (strcmp(menu, "Magic Zoom") == 0 && strcmp(entry, "Trigger mode") == 0) host_overlay_magic_zoom_trigger = value;
     else if (strcmp(menu, "Zebras") == 0 && strcmp(entry, "Overexposure") == 0) host_overlay_zebra_over = value;
     else if (strcmp(menu, "Zebras") == 0 && strcmp(entry, "Underexposure") == 0) host_overlay_zebra_under = value;
     else if (strcmp(menu, "Zebras") == 0 && strcmp(entry, "Color Space") == 0) host_overlay_zebra_space = value;
@@ -799,6 +801,7 @@ int menu_get_value_from_script(const char *menu, const char *entry)
     if (strcmp(menu, "Overlay") == 0 && strcmp(entry, "Waveform") == 0) return host_overlay_waveform;
     if (strcmp(menu, "Overlay") == 0 && strcmp(entry, "Vectorscope") == 0) return host_overlay_vectorscope;
     if (strcmp(menu, "Overlay") == 0 && strcmp(entry, "Spotmeter") == 0) return host_overlay_spotmeter;
+    if (strcmp(menu, "Magic Zoom") == 0 && strcmp(entry, "Trigger mode") == 0) return host_overlay_magic_zoom_trigger;
     if (strcmp(menu, "Zebras") == 0 && strcmp(entry, "Overexposure") == 0) return host_overlay_zebra_over;
     if (strcmp(menu, "Zebras") == 0 && strcmp(entry, "Underexposure") == 0) return host_overlay_zebra_under;
     if (strcmp(menu, "Zebras") == 0 && strcmp(entry, "Color Space") == 0) return host_overlay_zebra_space;
@@ -2162,15 +2165,42 @@ int main(int argc, char **argv)
         }
     }
 
-    /* Shared quick landing reached by Trash on 700D/70D/6D. */
+    /* Shared quick landing opened by SET on 700D/70D/6D. */
     renderer->open();
     set_view(m_movie, NULL, 0);
     menu_set_value_from_script("Overlay", "Zebras", 1);
     menu_set_value_from_script("Overlay", "Focus Peak", 1);
+    menu_set_value_from_script("Overlay", "False color", 0);
+    menu_set_value_from_script("Overlay", "Magic Zoom", 0);
+    menu_set_value_from_script("Magic Zoom", "Trigger mode", 3);
+    menu_set_value_from_script("Overlay", "Vectorscope", 0);
+    menu_set_value_from_script("Overlay", "Histogram", 0);
+    menu_set_value_from_script("Overlay", "Waveform", 0);
+    menu_set_value_from_script("Overlay", "Spotmeter", 0);
     canon_menu_show_quick_modal();
     if (!canon_menu_quick_modal_active())
     {
         printf("FAIL: shared quick landing did not open\n");
+        failures++;
+    }
+    /* D-pad Magic Zoom: left wraps from Zebra (0) to top-right Magic Zoom (3);
+     * SET enables it and selects Always On. */
+    if (!renderer->key(MENU_RENDERER_KEY_LEFT) ||
+        !renderer->key(MENU_RENDERER_KEY_SET) ||
+        host_overlay_magic_zoom != 1 ||
+        host_overlay_magic_zoom_trigger != 4 ||
+        !canon_menu_quick_modal_active())
+    {
+        printf("FAIL: D-pad Magic Zoom route\n");
+        failures++;
+    }
+    /* Down from Magic Zoom lands on bottom-right Spotmeter (7); SET enables. */
+    if (!renderer->key(MENU_RENDERER_KEY_DOWN) ||
+        !renderer->key(MENU_RENDERER_KEY_SET) ||
+        host_overlay_spotmeter != 1 ||
+        !canon_menu_quick_modal_active())
+    {
+        printf("FAIL: D-pad Spotmeter route\n");
         failures++;
     }
     frame(dir, "60_shared_quick_landing", 1, 0);
@@ -2200,8 +2230,10 @@ int main(int argc, char **argv)
         printf("FAIL: D-pad toggle route\n");
         failures++;
     }
-    /* After focus 1: down -> 4, down -> 7 (Settings), SET. */
+    /* After focus 1: down -> 5 (Histogram), right -> 6 (Waveform),
+     * down -> action 9 (Settings), SET. */
     if (!renderer->key(MENU_RENDERER_KEY_DOWN) ||
+        !renderer->key(MENU_RENDERER_KEY_RIGHT) ||
         !renderer->key(MENU_RENDERER_KEY_DOWN) ||
         !renderer->key(MENU_RENDERER_KEY_SET) ||
         canon_menu_quick_modal_active() || canon_menu_is_active(&view))
@@ -2209,7 +2241,7 @@ int main(int argc, char **argv)
         printf("FAIL: D-pad Settings route\n");
         failures++;
     }
-    /* D-pad Video OS route: 0 -> down -> 3 -> down -> 6 -> SET. */
+    /* D-pad Video OS route: 0 -> down -> 4 -> down -> action 8 (Video OS) -> SET. */
     renderer->open();
     set_view(m_movie, NULL, 0);
     canon_menu_show_quick_modal();
@@ -2222,7 +2254,7 @@ int main(int argc, char **argv)
         failures++;
     }
 
-    /* Bottom-left Video OS is focus 6; right twice reaches 8 = Back. */
+    /* Bottom-left action is Video OS (8); right twice reaches 10 = Back. */
     renderer->open();
     set_view(m_movie, NULL, 0);
     canon_menu_show_quick_modal();

@@ -35,8 +35,11 @@ In Movie LiveView:
 - **Q** — Back / close
 - **D-pad** — move the selection; **SET** — toggle or activate
 
-The quick landing has six overlay toggles plus **Video OS**, **Settings** and
-**X** (close). The 700D and 70D support touch; the 6D uses the D-pad.
+The quick landing has **eight overlay toggles in a 4×2 grid** — Zebra, False
+color, Focus peak, Magic Zoom (top row), Vectorscope, Histogram, Waveform and
+Spotmeter (bottom row) — plus **Video OS**, **Settings** and **X** (close).
+Turning Magic Zoom on from quick access also selects its Always On trigger.
+The 700D and 70D support touch; the 6D uses the D-pad.
 
 ## Screenshots
 
