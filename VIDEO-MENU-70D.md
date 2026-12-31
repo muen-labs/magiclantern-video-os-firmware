@@ -95,36 +95,6 @@ selecting 60p and switching back to 24p. The focused run
 (`HOST_60P_ONLY=1`) passes; the older full-suite failures are unrelated and
 unchanged.
 
-### Experimental 1080p punch-in (PUNCH5X + REC5X, camera test pending)
-
-The public **PUNCH5X v1.8** module (GPL, by Petar Stipanovic / Claude for
-Anthropic) is built from source into `ML/modules/punch5x.mo`. Its required
-recorder partner, **REC5X**'s `1x/5x while recording` change, is merged into
-this branch's `mlv_lite.mo` (the Video OS HUD write-speed feed, Real-time
-preview behaviour and the 70D/700D automatic-beep guard are preserved).
-
-- Works only on the **70D 1.1.2 in 1080p movie mode** with crop off. It is
-  **inactive in 720p60**: PUNCH5X checks `video_mode_resolution == 0` and
-  the zoom switch only enables itself for 1080p, so the two experiments are
-  mutually exclusive.
-- Press **Magnify** to toggle Canon's 1× and real 5× readouts; the key is
-  accepted while recording RAW too. PUNCH5X makes Canon's 5× run at the
-  movie frame rate (23.976/25p; 30p already matches) and aims the crop at
-  the AF box. There is no 60p punch-in path.
-- The clip stays one file at the current MLV Lite resolution (in Video OS
-  that is the 3:2 1832×1222 Open Gate output). The recorded punch-in is
-  about **3×**, not Canon's 5× screen, because the output stays 1832 wide.
-  Usually **~3 frames are left out per switch** in fast mode (~5 in safe
-  mode), with a clean stop if the new size doesn't fit or doesn't settle.
-- Defaults are ON: `ML/SETTINGS/punch5x.cfg` (`punch5x.enabled = 1`, fps 0,
-  frame 1, align 1, centre 1) and `raw.zoom_switch = 1` in
-  `mlv_lite.cfg` (1 = ON fast, 2 = ON safe, 0 = OFF, in stock ML
-  **RAW video → 1x/5x while recording**). PUNCH5X's own settings are in the
-  stock ML **Movie → 5x punch-in** menu; the Video OS rows don't expose them
-  yet. The **Erase** button re-centres the dotted punch-in frame in 1×.
-- Not yet camera-tested in this build. REC5X and PUNCH5X replace stock
-  `mlv_lite.mo`; do not load a separate REC5X.MO alongside it.
-
 **Screen** (monitor icon; previously titled Monitoring) has three pages.
 Page1 is **CROPMARKS** and mirrors stock ML: a **Cropmarks** master toggle,
 then **Marker** with our five guides shown by friendly name only — **Academy**,
