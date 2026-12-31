@@ -69,5 +69,13 @@ A camera photo of the HUD touch buttons will be added here when available.
   Zoom page can still choose HalfShutter, Focus Ring, FocusR+HalfS or Always
   On. Magic Zoom only draws in normal 1× view, and focus-ring triggering needs
   a lens that reports focus changes.
+- **Cropmarks** use five thin red Video OS guide files in `ML/CROPMKS`:
+  `Academy.bmp`, `Cinemascope.bmp`, `Square.bmp`, `Vertical.bmp` and
+  `Widescreen.bmp`. They draw only the picture frame and a dithered 90%
+  action-safe frame over LiveView; they are never recorded. The five stock ML
+  cropmarks (`CineSco2`, `CrssMtr2`, `Passport`, `PhiPhoto`, `PhiVideo`) are
+  opaque and produce black bars or extra marks. ML loads at most nine BMPs,
+  so replace the stock five rather than keeping both sets. Updates move the
+  stock files into `ML/CROPMKS-STOCK-BACKUP` before copying the Video OS five.
 - The EOS M build is separate from the 700D / 70D / 6D build and does not use
   the Canon SET=OFF prerequisite.

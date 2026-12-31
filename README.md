@@ -104,7 +104,8 @@ also selects Trigger mode Always On; close the modal to see the box.
 Composite of the five actual 720×480 BMPs over a test frame. **This is a
 preview, not a camera capture.** Academy, Cinemascope, Square, Vertical and
 Widescreen all use a plain 2px red frame plus a 90% safe frame rendered as a
-25% red dither.
+25% red dither. The EOS M card package ships these five in `ML/CROPMKS` and
+replaces the opaque stock five (ML loads at most nine BMPs).
 
 ### Tab-row focus — LVGL host-test render
 
