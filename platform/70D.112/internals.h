@@ -87,8 +87,11 @@
 /** We can change ExpSim from ML **/
 #define CONFIG_EXPSIM
 
-/** We can't playback sounds via ASIF DMA **/
-//~ #define CONFIG_BEEP
+/** We can playback sounds via ASIF DMA.
+ *  The DMA stop must run in its own task: calling StopASIFDMADAC from the
+ *  ASIF completion callback deadlocks on this camera (ASIF.c:486). */
+#define CONFIG_BEEP
+#define CONFIG_ASIF_STOP_DEFERRED
 
 /** This camera has no trouble saving Kelvin and/or WBShift in movie mode **/
 // #define CONFIG_WB_WORKAROUND

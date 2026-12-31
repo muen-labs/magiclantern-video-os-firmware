@@ -4595,6 +4595,82 @@ void menu_entry_select(
     mod_menu_dirty = 1;
 }
 
+/* Touch helpers for the renderer.  The tapped entry pointer is the one the
+ * renderer last drew; verify it still belongs to the current menu before
+ * changing the selection. */
+int menu_touch_activate(struct menu_entry *entry)
+{
+    if (!entry) return 0;
+    struct menu *menu = get_current_menu_or_submenu();
+    if (!menu) return 0;
+    int found = 0;
+    for (struct menu_entry *e = menu->children; e; e = e->next)
+    {
+        if (e == entry)
+        {
+            found = 1;
+            break;
+        }
+    }
+    if (!found || !menu_entry_is_visible(entry))
+        return 0;
+    for (struct menu_entry *e = menu->children; e; e = e->next)
+        e->selected = (e == entry);
+    menu_entry_select(menu, 3);
+    menu_set_dirty();
+    return 1;
+}
+
+int menu_touch_choose(struct menu_entry *entry, int choice_index)
+{
+    if (!entry) return 0;
+    struct menu *menu = get_current_menu_or_submenu();
+    if (!menu) return 0;
+    int found = 0;
+    for (struct menu_entry *e = menu->children; e; e = e->next)
+    {
+        if (e == entry)
+        {
+            found = 1;
+            break;
+        }
+    }
+    if (!found) return 0;
+
+    int selected = 0;
+    int count = menu_get_entry_choices(entry, &selected);
+    if (count <= 0 || choice_index < 0 || choice_index >= count)
+        return 0;
+
+    for (struct menu_entry *e = menu->children; e; e = e->next)
+        e->selected = (e == entry);
+
+    int guard = 0;
+    while (selected != choice_index && guard++ < 128)
+    {
+        int mode = choice_index > selected ? 0 : 1;
+        menu_entry_select(menu, mode);
+        int next_selected = 0;
+        int next_count = menu_get_entry_choices(entry, &next_selected);
+        if (next_count != count || next_selected == selected)
+            break;
+        selected = next_selected;
+    }
+
+    edit_mode = 0;
+    menu_set_dirty();
+    return selected == choice_index;
+}
+
+void menu_touch_close_edit(void)
+{
+    if (edit_mode)
+    {
+        edit_mode = 0;
+        menu_set_dirty();
+    }
+}
+
 /** Scroll side to side in the list of menus */
 static EXCLUDES(menu_sem)
 void menu_move(

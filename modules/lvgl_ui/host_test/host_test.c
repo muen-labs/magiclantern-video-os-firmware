@@ -1485,6 +1485,65 @@ int main(int argc, char **argv)
             break;
         }
     }
+    /* Touch navigation in the Video OS menu: tab, row and choice taps work
+     * like D-pad SET; a toggle returns to its original value after two taps. */
+    renderer->open();
+    set_view(m_movie, NULL, 0);
+    if (!renderer->touch(249, 25))   /* Screen tab (fifth icon) */
+    {
+        printf("FAIL: Screen tab tap not consumed\n");
+        failures++;
+    }
+    renderer->touch(120, 120);       /* Global Draw row (slot 0) */
+    renderer->touch(500, 307);       /* option slot 3: OFF */
+    if (host_overlay_global_draw != 0)
+    {
+        printf("FAIL: touch Global Draw OFF wrote %d\n", host_overlay_global_draw);
+        failures++;
+    }
+    renderer->touch(120, 120);       /* reopen Global Draw */
+    renderer->touch(500, 169);       /* option slot 0: ON, all modes */
+    if (host_overlay_global_draw != 3)
+    {
+        printf("FAIL: touch Global Draw all-modes wrote %d\n", host_overlay_global_draw);
+        failures++;
+    }
+
+    /* Page 2 of Screen: Focus peaking, Magic Zoom, Ghost image (the
+     * peaking-threshold child is hidden while Focus peaking is off). */
+    renderer->touch(249, 25);        /* back to Screen page 1 */
+    renderer->touch(72, 75);         /* page number 2 */
+    renderer->touch(120, 168);       /* row slot 1: Magic Zoom */
+    if (host_overlay_magic_zoom != 1)
+    {
+        printf("FAIL: touch Magic Zoom toggle wrote %d\n", host_overlay_magic_zoom);
+        failures++;
+    }
+    renderer->touch(120, 168);       /* toggle back off */
+    if (host_overlay_magic_zoom != 0)
+    {
+        printf("FAIL: second touch Magic Zoom toggle wrote %d\n", host_overlay_magic_zoom);
+        failures++;
+    }
+
+    /* Preferences page 3: the Video OS Menu beep toggle. */
+    extern int videoos_menu_beep;
+    renderer->touch(303, 25);        /* Preferences tab (sixth icon) */
+    renderer->touch(116, 75);        /* page number 3 */
+    renderer->touch(120, 120);       /* Menu beep row */
+    if (videoos_menu_beep != 0)
+    {
+        printf("FAIL: touch Menu beep OFF left %d\n", videoos_menu_beep);
+        failures++;
+    }
+    renderer->touch(120, 120);
+    if (videoos_menu_beep != 1)
+    {
+        printf("FAIL: second touch Menu beep ON left %d\n", videoos_menu_beep);
+        failures++;
+    }
+    renderer->close();
+
     // open() lands on the Movie top-level menu, which activates Canon UI.
     renderer->open();
     set_view(m_movie, NULL, 0);

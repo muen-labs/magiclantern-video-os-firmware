@@ -26,6 +26,10 @@ void canon_menu_show_quick_modal(void);
 int  canon_menu_quick_modal_active(void);
 int  canon_menu_quick_modal_touch(int x, int y);
 void canon_menu_quick_modal_touch_up(void);
+void canon_menu_touch_feedback(void);
+/* Touch navigation for the Canon-style Video OS menu: tabs, page numbers,
+ * setting rows, pills/options and actions.  Returns 1 when consumed. */
+int canon_menu_touch(int x, int y);
 void canon_menu_redraw(const struct menu_view_state *state);
 int canon_menu_key(enum menu_renderer_key key);
 

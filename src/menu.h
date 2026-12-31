@@ -427,6 +427,11 @@ void keyrepeat_ack(int button_code);
 void menu_open_submenu();
 void menu_close_submenu();
 void menu_toggle_submenu();
+/* Touch helpers used by the renderer: activate the tapped entry as SET,
+ * apply a tapped pick-list choice, or dismiss an open pick list. */
+int menu_touch_activate(struct menu_entry *entry);
+int menu_touch_choose(struct menu_entry *entry, int choice_index);
+void menu_touch_close_edit(void);
 
 int menu_get_value_from_script(const char* name, const char* entry_name);
 char* menu_get_str_value_from_script(const char* name, const char* entry_name, struct menu_display_info * info);

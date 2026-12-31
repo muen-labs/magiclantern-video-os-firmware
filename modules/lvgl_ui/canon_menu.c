@@ -47,6 +47,30 @@ extern int get_config_var(const char *name);
 extern int set_config_var(const char *name, int new_value);
 extern void config_save(void);
 
+#ifdef MODULE
+CONFIG_INT("videoos.menu_beep", videoos_menu_beep, 1);
+#else
+int videoos_menu_beep = 1;
+#endif
+
+#ifdef MODULE
+#include <beep.h>
+extern int beep_enabled;
+/* Short ML beep as feedback for accepted touch / menu actions.  beep()
+ * itself honours the ML safety gate (no beep while recording or in movie
+ * LiveView with Canon audio, unless "Beep in movie mode" is enabled) and
+ * beep_enabled.  The host test has no audio backend. */
+static void videoos_feedback_beep(void)
+{
+    if (beep_enabled && videoos_menu_beep)
+        beep();
+}
+#else
+static void videoos_feedback_beep(void)
+{
+}
+#endif
+
 LV_FONT_DECLARE(ml_font_sans_14)
 LV_FONT_DECLARE(ml_font_sans_16)
 LV_FONT_DECLARE(ml_font_sans_18)
@@ -1945,6 +1969,7 @@ static void quick_modal_open_videoos(void)
 static void quick_modal_activate(int i)
 {
     if (i < 0) return;
+    videoos_feedback_beep();
     if (i < QUICK_MODAL_COUNT)
         quick_modal_toggle(i);
     else if (i == QUICK_MODAL_COUNT)
@@ -2037,6 +2062,11 @@ void canon_menu_build(lv_obj_t *screen)
     refresh_resolution_text();
     apply_real_open_gate_defaults();
     sync_overlay_values_from_camera();
+    {
+        int beep_value = find_value_id("menuBeep");
+        if (beep_value >= 0)
+            values[beep_value] = videoos_menu_beep ? "ON" : "OFF";
+    }
     int sid = find_value_id("shutterFineTune");
     if (sid >= 0)
     {
@@ -2320,6 +2350,148 @@ void canon_menu_show_ml_settings(void)
     v.note_warning = 0;
 }
 
+void canon_menu_touch_feedback(void)
+{
+    videoos_feedback_beep();
+}
+
+static int touch_hit(int x, int y, int rx, int ry, int rw, int rh)
+{
+    return x >= rx && x < rx + rw && y >= ry && y < ry + rh;
+}
+
+/* Touch navigation for the Video OS menu.  A tap selects and activates the
+ * item under the finger, mirroring the D-pad's SET action:
+ *   - icon tabs and numbered pages switch immediately;
+ *   - a setting row toggles / opens its choices / runs its action;
+ *   - an open choice list applies the tapped option;
+ *   - the top-right gear stays handled by lvgl_ui_touch (opens ML settings).
+ * Tapping the row that opened a choice list closes the list again. */
+int canon_menu_touch(int x, int y)
+{
+    if (!v.built) return 0;
+    if (v.quick_modal) return canon_menu_quick_modal_touch(x, y);
+    if (v.guide_preview)
+    {
+        if (touch_hit(x, y, 0, 0, 720, 480))
+        {
+            set_guide_preview_mode(0);
+            videoos_feedback_beep();
+        }
+        return 1;
+    }
+
+    /* Top tab bar.  The gear at x=660..712 is handled before this call. */
+    if (touch_hit(x, y, 0, 0, 720, TOPBAR_H))
+    {
+        for (int i = 0; i < CANON_TAB_COUNT; i++)
+        {
+            if (touch_hit(x, y, 6 + i * 54, 0, 54, TOPBAR_H))
+            {
+                v.tab = i;
+                v.page = 0;
+                v.tab_row = 0;
+                v.content_active = 0;
+                v.close_focus = 0;
+                v.row_scroll = 0;
+                close_options();
+                v.focus = nth_visible_row(&canon_pages[canon_tabs[v.tab].page_start], 0);
+                v.note[0] = 0;
+                v.note_warning = 0;
+                videoos_feedback_beep();
+                return 1;
+            }
+        }
+        return 1;
+    }
+
+    const canon_tab_t *tab = &canon_tabs[v.tab];
+    const canon_page_t *page = &canon_pages[tab->page_start + v.page];
+
+    /* Numbered page row.  Slots are 44 px wide, same as the labels. */
+    if (touch_hit(x, y, 0, PAGEBAR_Y, 720, PAGEBAR_H))
+    {
+        for (int i = 0; i < tab->page_count && i < CANON_PAGE_SLOTS; i++)
+        {
+            if (touch_hit(x, y, 6 + i * 44, PAGEBAR_Y, 44, PAGEBAR_H))
+            {
+                v.page = i;
+                v.tab_row = 1;
+                v.content_active = 0;
+                v.close_focus = 0;
+                v.row_scroll = 0;
+                close_options();
+                page = &canon_pages[tab->page_start + v.page];
+                v.focus = nth_visible_row(page, 0);
+                v.note[0] = 0;
+                v.note_warning = 0;
+                videoos_feedback_beep();
+                return 1;
+            }
+        }
+        return 1;
+    }
+
+    /* Open choice list. */
+    if (v.open >= 0)
+    {
+        const canon_row_t *row = &canon_rows[v.open];
+        int count = row->option_count;
+        if (strcmp(row->id, "aperture") == 0) count = aperture_option_count;
+        else if (strcmp(row->id, "iso") == 0) count = iso_option_count;
+
+        int slots = count < CANON_OPTION_SLOTS ? count : CANON_OPTION_SLOTS;
+        if (touch_hit(x, y, OPTION_X, OPTION_Y, OPTION_W, slots * OPTION_H))
+        {
+            int slot = (y - OPTION_Y) / OPTION_H;
+            int oi = v.option_scroll + slot;
+            if (oi >= 0 && oi < count)
+            {
+                set_option_cursor(oi);
+                canon_menu_key(MENU_RENDERER_KEY_SET);
+            }
+            return 1;
+        }
+        /* Tap the opened row to close the list. */
+        if (touch_hit(x, y, ROW_X, ROW_Y, ROW_W, ROW_H))
+        {
+            close_options();
+            videoos_feedback_beep();
+        }
+        return 1;
+    }
+
+    /* Setting rows. */
+    if (touch_hit(x, y, ROW_X, ROW_Y, ROW_W, BOTTOM_Y - ROW_Y))
+    {
+        int slot = (y - ROW_Y) / ROW_H;
+        int visible = visible_row_count(page);
+        if (slot >= 0 && slot < CANON_ROW_SLOTS && v.row_scroll + slot < visible)
+        {
+            int row_index = nth_visible_row(page, v.row_scroll + slot);
+            v.focus = row_index;
+            v.content_active = 1;
+            v.tab_row = 1;
+            v.close_focus = 0;
+            v.note[0] = 0;
+            v.note_warning = 0;
+            if (canon_rows[row_index].kind == CANON_KIND_STEPPER)
+            {
+                /* Left half steps down, right half steps up. */
+                canon_menu_key(x < ROW_W / 2 ? MENU_RENDERER_KEY_LEFT
+                                             : MENU_RENDERER_KEY_RIGHT);
+            }
+            else
+            {
+                canon_menu_key(MENU_RENDERER_KEY_SET);
+            }
+        }
+        return 1;
+    }
+
+    return 1;
+}
+
 int canon_menu_key(enum menu_renderer_key key)
 {
     if (!v.built) return 0;
@@ -2386,7 +2558,10 @@ int canon_menu_key(enum menu_renderer_key key)
     if (v.guide_preview)
     {
         if (key == MENU_RENDERER_KEY_SET || key == MENU_RENDERER_KEY_BACK)
+        {
             set_guide_preview_mode(0);
+            videoos_feedback_beep();
+        }
         return 1;
     }
 
@@ -2396,6 +2571,7 @@ int canon_menu_key(enum menu_renderer_key key)
         {
             v.close_focus = 0;
             canon_menu_show_ml_settings();
+            videoos_feedback_beep();
         }
         else if (key == MENU_RENDERER_KEY_DOWN || key == MENU_RENDERER_KEY_LEFT ||
                  key == MENU_RENDERER_KEY_BACK)
@@ -2446,10 +2622,12 @@ int canon_menu_key(enum menu_renderer_key key)
                     ? &iso_options[v.option_cursor]
                     : &canon_options[row->option_start + v.option_cursor];
             apply_option(choice);
+            videoos_feedback_beep();
         }
         else if (key == MENU_RENDERER_KEY_BACK)
         {
             close_options();
+            videoos_feedback_beep();
         }
         return 1;
     }
@@ -2519,6 +2697,7 @@ int canon_menu_key(enum menu_renderer_key key)
                 values[focused_row->value_id] = shutterbuf;
                 v.note[0] = 0;
                 v.note_warning = 0;
+                videoos_feedback_beep();
                 return 1;
             }
             int step = key == MENU_RENDERER_KEY_RIGHT ? 1 : -1;
@@ -2556,6 +2735,7 @@ int canon_menu_key(enum menu_renderer_key key)
         case MENU_RENDERER_KEY_SET:
         {
             v.content_active = 1;
+            videoos_feedback_beep();
             const canon_row_t *row = &canon_rows[v.focus];
             if (row->kind == CANON_KIND_TOGGLE)
             {
@@ -2589,6 +2769,17 @@ int canon_menu_key(enum menu_renderer_key key)
                                  "Saved. Tally appears only while recording.");
                         v.note_warning = 0;
                     }
+                }
+                else if (strcmp(row->id, "menuBeep") == 0)
+                {
+                    int on = !was_on;
+                    videoos_menu_beep = on ? 1 : 0;
+                    values[row->value_id] = on ? "ON" : "OFF";
+                    config_save();
+                    v.note[0] = 0;
+                    v.note_warning = 0;
+                    if (on)
+                        videoos_feedback_beep();
                 }
                 else
                 {
@@ -2648,5 +2839,6 @@ MODULE_PROPHANDLERS_END()
 MODULE_CONFIGS_START()
     MODULE_CONFIG(videoos_menu_theme)
     MODULE_CONFIG(videoos_menu_language)
+    MODULE_CONFIG(videoos_menu_beep)
 MODULE_CONFIGS_END()
 #endif

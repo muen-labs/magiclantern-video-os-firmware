@@ -172,6 +172,12 @@ static struct
     lv_obj_t *lv_warning;    // transparent mode: warning below the entry
     lv_obj_t *pick;          // pick list panel
     lv_obj_t *pick_items[PICK_ARRAY];
+    /* Touch metadata filled while drawing: which menu each visible tab and
+     * row currently represents, and the pick list being shown. */
+    struct menu *tab_menu[TABS_MAX];
+    struct menu_entry *row_entry[ROWS_ARRAY];
+    struct menu_entry *pick_entry;
+    int pick_first;
 } ui;
 
 #ifdef LVGL_UI_PROFILE
@@ -540,6 +546,8 @@ static int is_tab(struct menu *menu)
 static void update_tabs(struct menu_view_state *state)
 {
     int in_submenu = state->submenu != NULL;
+    for (int i = 0; i < TABS_MAX; i++)
+        ui.tab_menu[i] = NULL;
     set_hidden(ui.title, !in_submenu);
     for (int i = 0; i < TABS_MAX; i++)
         set_hidden(ui.tabs[i], in_submenu);
@@ -572,7 +580,9 @@ static void update_tabs(struct menu_view_state *state)
             continue;
         if (i++ < first)
             continue;
-        lv_obj_t *tab = ui.tabs[slot++];
+        lv_obj_t *tab = ui.tabs[slot];
+        ui.tab_menu[slot] = m;
+        slot++;
         /* While the X has focus, don't draw a second focus-coloured widget. */
         int sel = (m == state->selected_menu) && !close_focused;
         set_hidden(tab, 0);
@@ -864,6 +874,8 @@ static void update_pick(struct menu_view_state *state,
 {
     int selected = 0;
     int n = 0;
+    ui.pick_entry = NULL;
+    ui.pick_first = 0;
     if (entry != NULL && state->edit_mode)
         n = menu_get_entry_choices(entry, &selected);
     if (n <= 2)
@@ -879,6 +891,8 @@ static void update_pick(struct menu_view_state *state,
         first = MIN(first, n - geo.pick_max);
     }
     int shown = MIN(n, geo.pick_max);
+    ui.pick_entry = entry;
+    ui.pick_first = first;
     for (int i = 0; i < geo.pick_max; i++)
     {
         lv_obj_t *item = ui.pick_items[i];
@@ -925,6 +939,8 @@ static int update_rows(struct menu_view_state *state)
     struct menu *menu = state->submenu ? state->submenu : state->selected_menu;
     if (menu == NULL)
         return 1;
+    for (int k = 0; k < ROWS_ARRAY; k++)
+        ui.row_entry[k] = NULL;
 
     // Scroll so the selected entry is visible
     int n_visible = 0;
@@ -968,6 +984,7 @@ static int update_rows(struct menu_view_state *state)
 
         // transparent mode: only the selected entry, at its place
         struct menu_row *row = &ui.rows[row_i++];
+        ui.row_entry[row_i - 1] = e;
         set_hidden(row->obj, lv && !e->selected);
         uint32_t indicator = indicator_colour(&info);
         if (state->customize_mode)
@@ -1315,10 +1332,101 @@ static int lvgl_ui_animate(void)
     return delay;
 }
 
-// Coordinate touch for the renderer.  Only the top-right close control is
-// hit-tested; every other menu touch is swallowed so ML's touch -> Q mapping
-// cannot turn a stray tap into a page/settings change.  VideoOS custom menu
-// uses its larger gear box at 660,2 52x48; the simplified menu uses CLOSE_SIZE.
+static int lvgl_ui_hit_obj(lv_obj_t *obj, int x, int y)
+{
+    if (!obj || lv_obj_is_hidden(obj))
+        return 0;
+    lv_area_t a;
+    lv_obj_get_coords(obj, &a);
+    return x >= a.x1 && x <= a.x2 && y >= a.y1 && y <= a.y2;
+}
+
+/* Touch navigation for the simplified ML settings menu.  Tabs switch the
+ * top-level ML menu; a tapped row is selected and activated like SET; a tap
+ * on an open pick list applies that choice.  Entry pointers come from the
+ * last rendered frame (ui.row_entry / ui.pick_entry). */
+static int lvgl_ui_simplified_touch(int x, int y)
+{
+    struct menu_view_state state = { 0 };
+    menu_get_view_state(&state);
+    if (state.page != NULL)
+        return 1;   /* text page overlay: leave it to the keypad for now */
+
+    if (state.edit_mode)
+    {
+        if (ui.pick_entry != NULL)
+        {
+            for (int i = 0; i < geo.pick_max; i++)
+            {
+                if (!lvgl_ui_hit_obj(ui.pick_items[i], x, y))
+                    continue;
+#ifdef MODULE
+                if (menu_touch_choose(ui.pick_entry, ui.pick_first + i))
+                    canon_menu_touch_feedback();
+#endif
+                return 1;
+            }
+#ifdef MODULE
+            menu_touch_close_edit();
+            canon_menu_touch_feedback();
+#endif
+        }
+        else
+        {
+            /* Numeric/text edit without a pick list: any tap dismisses it. */
+#ifdef MODULE
+            menu_touch_close_edit();
+#endif
+            canon_menu_touch_feedback();
+        }
+        return 1;
+    }
+
+    if (y < geo.topbar_h)
+    {
+        if (state.submenu != NULL)
+        {
+            /* Tapping the submenu title goes back one level. */
+#ifdef MODULE
+            menu_close_submenu();
+#endif
+            canon_menu_touch_feedback();
+            return 1;
+        }
+        for (int i = 0; i < geo.tabs; i++)
+        {
+            if (!ui.tab_menu[i] || !lvgl_ui_hit_obj(ui.tabs[i], x, y))
+                continue;
+            if (ui.tab_menu[i] != state.selected_menu)
+            {
+                select_menu_by_name((char *)ui.tab_menu[i]->name, NULL);
+                canon_menu_touch_feedback();
+            }
+            return 1;
+        }
+        return 1;
+    }
+
+    for (int i = 0; i < geo.rows; i++)
+    {
+        if (!ui.row_entry[i] || !lvgl_ui_hit_obj(ui.rows[i].obj, x, y))
+            continue;
+#ifdef MODULE
+        if (menu_touch_activate(ui.row_entry[i]))
+            canon_menu_touch_feedback();
+#endif
+        return 1;
+    }
+    return 1;
+}
+
+// Coordinate touch for the renderer.  The Video OS menu handles its own
+// taps (tabs, pages, rows, choices, actions) through canon_menu_touch(); the
+// shared quick landing keeps its own grid handler; the simplified ML settings
+// menu gets row/tab/pick touch through lvgl_ui_simplified_touch().  All other
+// touches are swallowed so ML's legacy touch -> Q mapping cannot change a
+// setting by accident. VideoOS uses its larger gear box at 660,2 52x48;
+// simplified uses CLOSE_SIZE.
 static int lvgl_ui_touch(int x, int y)
 {
     if (!display_wanted)
@@ -1358,13 +1466,30 @@ static int lvgl_ui_touch(int x, int y)
         if (canon)
         {
             canon_menu_show_ml_settings();
+            canon_menu_touch_feedback();
             menu_redraw();
         }
         else
+        {
             gui_stop_menu();
+            canon_menu_touch_feedback();
+        }
+        return 1;
     }
 
-    /* Consume all menu touches: only the close action above is allowed. */
+    if (canon)
+    {
+        canon_menu_touch(x, y);
+        menu_redraw();
+    }
+    else
+    {
+        lvgl_ui_simplified_touch(x, y);
+        menu_redraw();
+    }
+
+    /* Consume all menu touches; anything not handled above must not reach
+     * ML's legacy touch -> Q fallback. */
     return 1;
 }
 

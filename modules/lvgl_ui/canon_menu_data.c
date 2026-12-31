@@ -333,6 +333,8 @@ const canon_row_t canon_rows[CANON_ROW_COUNT] = {
     { "tally", "Tally", "Show a red frame around LiveView while recording.", 81, 0, 0, 0xffff, 0 },
     { "recNotify", "REC/STBY notify", "Recording-state notification: Red Crossout warns in standby; REC/STBY is a small text indicator.", 40, 157, 3, 0xffff, 1 },
     { "timeIndicator", "Time Indicator", "Recording time readout on screen.", 44, 163, 4, 0xffff, 1 },
+    /* Video OS addition: toggle for the short touch/action beep. */
+    { "menuBeep", "Menu beep", "Beep when a Video OS menu or quick-landing action is activated.", 83, 0, 0, 0xffff, 0 },
 };
 
 const canon_page_t canon_pages[CANON_PAGE_COUNT] = {
@@ -350,12 +352,13 @@ const canon_page_t canon_pages[CANON_PAGE_COUNT] = {
     { "", 52, 7 },
     { "", 59, 3 },
     { "", 73, 2 },
-    { "", 62, 10 },
+    { "", 100, 1 },
     { "", 75, 6 },
     { "", 81, 4 },
     { "", 85, 7 },
     { "", 92, 5 },
     { "", 97, 3 },
+    { "", 62, 10 },
 };
 
 const canon_tab_t canon_tabs[CANON_TAB_COUNT] = {
@@ -364,8 +367,8 @@ const canon_tab_t canon_tabs[CANON_TAB_COUNT] = {
     { "Recording / Media Setup", 4, 4 },
     { "Audio", 8, 1 },
     { "Screen", 15, 5 },
-    { "Preferences", 12, 2 },
-    { "My Menu", 14, 1 },
+    { "Preferences", 12, 3 },
+    { "My Menu", 20, 1 },
 };
 
 const char *const canon_value_initial[CANON_VALUE_COUNT] = {
@@ -452,4 +455,5 @@ const char *const canon_value_initial[CANON_VALUE_COUNT] = {
     "",
     "OFF",
     "Orange",
+    "ON",
 };
