@@ -176,6 +176,20 @@ static int raw_auto_beeps_allowed(void)
     return !is_camera("70D", "1.1.2") && !is_camera("700D", "1.1.5");
 }
 
+/* Every automatic mlv_lite beep goes through these guards.  On the affected
+ * bodies an early-stop / error beep can hang the ASIF backend just like the
+ * sync and start/stop beeps could; the earlier guard only covered those two
+ * call sites and missed the buffer-full / error-report paths. */
+static void raw_auto_beep(void)
+{
+    if (raw_auto_beeps_allowed()) beep();
+}
+
+static void raw_auto_beep_times(int times)
+{
+    if (raw_auto_beeps_allowed()) beep_times(times);
+}
+
 static CONFIG_INT("raw.output_format", output_format, 3);
 #define OUTPUT_14BIT_NATIVE 0
 #define OUTPUT_12BIT_UNCOMPRESSED 1
@@ -3699,7 +3713,7 @@ void raw_video_rec_task(uint32_t card_index)
             if (slots[slot_index].status != SLOT_FULL)
             {
                 bmp_printf(FONT_LARGE, 30, 70, "Slot check error");
-                beep();
+                raw_auto_beep();
             }
 
             slots[slot_index].status = SLOT_WRITING;
@@ -3730,7 +3744,7 @@ void raw_video_rec_task(uint32_t card_index)
                 bmp_printf( FONT_MED, 30, 110,
                     "Queue overflow"
                 );
-                beep();
+                raw_auto_beep();
             }
 
             int slot_index = writing_queue[i];
@@ -3746,7 +3760,7 @@ void raw_video_rec_task(uint32_t card_index)
                         "Data corruption at slot %d, frame %d, err %d ",
                         slot_index, slots[slot_index].frame_number, frame_status
                     );
-                    beep();
+                    raw_auto_beep();
                 }
                 else if (frame_status == 0)
                 { // frame not yet saved
@@ -3765,7 +3779,7 @@ void raw_video_rec_task(uint32_t card_index)
                                    slot_index,
                                    slots[slot_index].frame_number,
                                    last_processed_frame + 1);
-                        beep();
+                        raw_auto_beep();
                     }
                 }
                 last_processed_frame++;
@@ -3800,7 +3814,7 @@ abort_and_check_early_stop:
                 bmp_printf( FONT_MED, 30, 90, 
                     "Early stop (%d). Should have recorded a few more frames.", last_block_size
                 );
-                beep_times(last_block_size);
+                raw_auto_beep_times(last_block_size);
             }
             else
             {
@@ -3808,7 +3822,7 @@ abort_and_check_early_stop:
                     "Movie recording stopped automagically         "
                 );
                 /* this is error beep, not audio sync beep */
-                beep_times(2);
+                raw_auto_beep_times(2);
             }
             break;
         }
@@ -3879,7 +3893,7 @@ abort_and_check_early_stop:
                 bmp_printf( FONT_MED, 30, 110, 
                     "Slot %d: frame %d not saved ", slot_index, slots[slot_index].frame_number
                 );
-                beep();
+                raw_auto_beep();
             }
 
             /* video frame consistency checks only for VIDF */
@@ -3892,7 +3906,7 @@ abort_and_check_early_stop:
                         "Data corruption at slot %d, frame %d, err %d ",
                         slot_index, slots[slot_index].frame_number, frame_status
                     );
-                    beep();
+                    raw_auto_beep();
                 }
                 else if (frame_status == 0)
                 { // frame not yet saved
@@ -3907,7 +3921,7 @@ abort_and_check_early_stop:
                     bmp_printf( FONT_MED, 30, 110, 
                         "Frame order error: slot %d, frame %d, expected %d ", slot_index, slots[slot_index].frame_number, last_processed_frame + 1
                     );
-                    beep();
+                    raw_auto_beep();
                 }
                 last_processed_frame++;
 
@@ -3925,7 +3939,7 @@ abort_and_check_early_stop:
                               slots[slot_index].is_meta ? 0 : 1, card_index))
             {
                 NotifyBox(5000, (card_index == 0) ? "Card Full" : "SD Card Full");
-                beep();
+                raw_auto_beep();
                 break;
             }
             free_slot(slot_index);
@@ -3937,7 +3951,7 @@ abort_and_check_early_stop:
         bmp_printf( FONT_MED, 30, 110, 
             "Nothing saved, card full maybe."
         );
-        beep_times(3);
+        raw_auto_beep_times(3);
         msleep(2000);
     }
 
