@@ -6,7 +6,8 @@
 #undef FEATURE_WAV_RECORDING
 #undef FEATURE_FPS_WAV_RECORD
 #undef FEATURE_VOICE_TAGS
-#undef FEATURE_BEEP // works, but cam unstable as of now
+/* FEATURE_BEEP comes from CONFIG_BEEP; the 70D-style recording guards and
+ * deferred ASIF stop are enabled for the 700D as well. */
 
 // Audio features that work
 #define FEATURE_AUDIO_REMOTE_SHOT

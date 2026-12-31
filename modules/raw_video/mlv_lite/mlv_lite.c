@@ -173,7 +173,7 @@ static CONFIG_INT("raw.sync_beep", sync_beep, 1);
  * explicit menu/touch feedback remains governed by beep.movie / is_safe_to_beep. */
 static int raw_auto_beeps_allowed(void)
 {
-    return !is_camera("70D", "1.1.2");
+    return !is_camera("70D", "1.1.2") && !is_camera("700D", "1.1.5");
 }
 
 static CONFIG_INT("raw.output_format", output_format, 3);

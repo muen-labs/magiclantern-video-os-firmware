@@ -80,8 +80,11 @@
 /** We can change ExpSim from ML **/
 #define CONFIG_EXPSIM
 
-/** We can't playback sounds via ASIF DMA **/
-//~ #define CONFIG_BEEP
+/** ASIF beep playback, with the DAC stop deferred to its own task.  The
+ *  beep safety gate blocks all beeps while recording, and the 700D also
+ *  suppresses mlv_lite's automatic RAW start/stop/sync beeps. */
+#define CONFIG_BEEP
+#define CONFIG_ASIF_STOP_DEFERRED
 
 /** This camera has no trouble saving Kelvin and/or WBShift in movie mode **/
 //~ #define CONFIG_WB_WORKAROUND
