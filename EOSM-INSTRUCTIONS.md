@@ -3,19 +3,44 @@
 Experimental Video OS build for the **Canon EOS M, firmware 2.0.2** only.
 Do not install these files on a 700D, 70D or 6D.
 
-**Base release:** [Video OS for EOS M v0.1.1](https://github.com/muen-labs/magiclantern-video-os-firmware/releases/tag/video-os-eosm-v0.1.1)
+**Release:** [Video OS for EOS M v0.1.2](https://github.com/muen-labs/magiclantern-video-os-firmware/releases/tag/video-os-eosm-v0.1.2)
 
 ## Install
 
-1. Back up the SD card.
-2. Download the EOS M ZIP from the release.
-3. Copy these EOS M files to the card:
+Always replace `autoexec.bin`, `ML/modules/EOSM_202.sym` and
+`ML/modules/lvgl_ui.mo` together from the same release.
 
-   - `autoexec.bin`
-   - `ML/modules/EOSM_202.sym`
-   - `ML/modules/lvgl_ui.mo`
+### Existing EOS M Video OS card
 
-Use the core, symbol file and `lvgl_ui.mo` from the same EOS M release.
+1. Power the camera off, remove the card and back it up.
+2. Download and unzip `eosm-video-os-v0.1.2-update.zip`.
+3. In Terminal, from the unzipped folder, run:
+
+   ```sh
+   sh install-update.sh "/Volumes/EOS_DIGITAL"
+   ```
+
+   Use your card's actual mount path if it differs. The installer replaces
+   the three matched firmware files and docs. It also moves the five opaque
+   stock cropmarks into `ML/CROPMKS-STOCK-BACKUP` and installs the five thin
+   Video OS guides in `ML/cropmks`. Your `ML/SETTINGS` and `DCIM` are not
+   changed.
+4. Eject safely, insert the card and boot the camera. ML is already installed.
+
+If you copy manually instead of using the installer, move the stock
+`CineSco2.bmp`, `CrssMtr2.bmp`, `Passport.bmp`, `PhiPhoto.bmp` and
+`PhiVideo.bmp` out of `ML/cropmks` before adding the Video OS five. ML loads
+at most nine cropmark BMPs, so keeping both sets fails with
+"TOO MANY CROPMARKS".
+
+### Fresh card / first ML install
+
+1. Back up the card. For a first ML install, use a card formatted in the camera.
+2. Download the complete `eosm-video-os-v0.1.2.zip` and extract **its contents**
+   to the card root: `autoexec.bin`, `ML-SETUP.FIR`, `ML/`, and the docs. The
+   full package already contains only the five thin Video OS cropmarks.
+3. With the card inserted, open **MENU → last settings tab → Firmware ver. →
+   Update** once to run `ML-SETUP.FIR`, then power the camera off and on.
 
 ## Controls
 
