@@ -2226,9 +2226,13 @@ static void mlp_dec_task(void *unused)
         frame_buf_t *buffer = j->buffer;
 
         /* MLP5b: not while the engine job runs (shared C0F37xxx block) */
-        int hw_locked = mlp_hw_sem && take_semaphore(mlp_hw_sem, 1000) == 0;
-        lossless_decompress_raw(j->suite, buffer->frameBufferAligned, j->xres, j->yres, j->out_bpp);
-        if (hw_locked) give_semaphore(mlp_hw_sem);
+        int dec_ok = 0;
+        int hw_locked = !mlp_hw_sem || take_semaphore(mlp_hw_sem, 1000) == 0;
+        if (hw_locked)
+        {
+            dec_ok = (lossless_decompress_raw(j->suite, buffer->frameBufferAligned, j->xres, j->yres, j->out_bpp) == 0);
+            if (mlp_hw_sem) give_semaphore(mlp_hw_sem);
+        }
         give_semaphore(mlp_dec_slot_sem[j->slot]);
 
         if (j->out_bpp == 16)
@@ -2238,7 +2242,7 @@ static void mlp_dec_task(void *unused)
             buffer->bitDepth = 16;
         }
 
-        if (mlv_play_should_stop())
+        if (!dec_ok || mlv_play_should_stop())
         {
             msg_queue_post(mlv_play_queue_empty, (uint32_t) buffer);
         }
@@ -2807,6 +2811,7 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
                 msleep(1000);
                 break;
             }
+            sync_caches();
 
         
             /* update dimensions */
@@ -2850,17 +2855,26 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
                 else
                 {
                 /* MLP5b: not while the engine job runs (shared C0F37xxx block) */
-                int hw_locked = mlp_hw_sem && take_semaphore(mlp_hw_sem, 1000) == 0;
-                int r = lossless_decompress_raw(
-                    mlv_play_decomp_suite, buffer->frameBufferAligned,
-                    rawi_block.xRes, rawi_block.yRes, 
-                    output_bpp
-                );
-                if (hw_locked) give_semaphore(mlp_hw_sem);
+                int r = -2;
+                int hw_locked = !mlp_hw_sem || take_semaphore(mlp_hw_sem, 1000) == 0;
+                if (hw_locked)
+                {
+                    r = lossless_decompress_raw(
+                        mlv_play_decomp_suite, buffer->frameBufferAligned,
+                        rawi_block.xRes, rawi_block.yRes, 
+                        output_bpp
+                    );
+                    if (mlp_hw_sem) give_semaphore(mlp_hw_sem);
+                }
 
                 if (r == -1)
                 {
                     bmp_printf(FONT_MED, 20, 300, "(no decompression on this model)");
+                }
+                else if (r != 0)
+                {
+                    msg_queue_post(mlv_play_queue_empty, (uint32_t) buffer);
+                    continue;
                 }
 
                 /* when we have lossless data, we decompressed it already to 16 bpp for raw_twk */

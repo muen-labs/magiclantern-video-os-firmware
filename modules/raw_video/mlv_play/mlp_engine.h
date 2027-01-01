@@ -798,8 +798,8 @@ static int mlpe_develop(const void *frame, int w, int h, int bpp, int black, int
             int row = gw * direct / 8;
             col0 = (row & 3) ? 8 : 0;
         }
-        mlpe.valid_w = MAX(gw - col0 - (MLPE_TILE_IN_XB * 8 / 14 - 288), 64) & ~1;
-        mlpe.valid_h = MAX(gh - 1 - (MLPE_TILE_IN_ROWS - MLPE_TILE_OUT_ROWS), 32) & ~1;
+        mlpe.valid_w = MAX(gw - col0 - (MLPE_TILE_IN_XA * 8 / 14 - 288), 64) & ~1;
+        mlpe.valid_h = MAX(gh - 1 - (MLPE_TILE_IN_ROWS - MLPE_TILE_OUT_ROWS) - 8, 32) & ~1;
     }
 
     int ok = mlpe_run_job();
