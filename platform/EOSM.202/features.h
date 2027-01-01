@@ -15,6 +15,7 @@
 #define FEATURE_CROP_MODE_HACK
 #define FEATURE_AUDIO_REMOTE_SHOT
 // #define FEATURE_VIDEOOS_HUD  // disabled for app-style touch button test
+#define FEATURE_VIDEOOS_HUD_NATIVE
 
 //~ #define FEATURE_VIDEO_HACKS // unclean patching
 

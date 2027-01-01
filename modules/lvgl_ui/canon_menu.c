@@ -186,6 +186,13 @@ static int shutter_fine_offset;
 
 #define QUICK_MODAL_COUNT 8
 
+enum
+{
+    CANON_MODE_STANDARD = 0,
+    CANON_MODE_GUIDE_PREVIEW = 1,
+    CANON_MODE_QUICK_MODAL = 2,
+};
+
 struct canon_ui
 {
     int built;
@@ -244,6 +251,7 @@ struct canon_ui
     int quick_modal;
     int quick_focus;
     int quick_touch_latched;
+    int applied_mode;
     lv_obj_t *quick;
     lv_obj_t *quick_button[QUICK_MODAL_COUNT];
     lv_obj_t *quick_glyph[QUICK_MODAL_COUNT];
@@ -254,6 +262,36 @@ struct canon_ui
 
 static struct canon_ui v;
 static int home_active = 0;
+static int pending_urgent_save = 0;
+static int pending_deferred_save = 0;
+
+static void videoos_request_save(int urgent)
+{
+    if (urgent)
+        pending_urgent_save = 1;
+    else
+        pending_deferred_save = 1;
+}
+
+void canon_menu_flush_urgent_save(void)
+{
+    if (pending_urgent_save)
+    {
+        pending_urgent_save = 0;
+        pending_deferred_save = 0;
+        config_save();
+    }
+}
+
+void canon_menu_flush_save(void)
+{
+    if (pending_urgent_save || pending_deferred_save)
+    {
+        pending_urgent_save = 0;
+        pending_deferred_save = 0;
+        config_save();
+    }
+}
 
 #define QUICK_MODAL_TILE  80
 #define QUICK_MODAL_GAP   44
@@ -303,6 +341,8 @@ static lv_color_t canon_colour(uint32_t rgb)
 
 static void set_hidden(lv_obj_t *obj, int hidden)
 {
+    if (!hidden == !lv_obj_is_hidden(obj))
+        return;
     lv_obj_set_hidden(obj, hidden ? 1 : 0);
 }
 
@@ -315,12 +355,60 @@ static void set_text(lv_obj_t *label, const char *text)
 
 static void set_text_colour(lv_obj_t *obj, uint32_t rgb)
 {
-    lv_obj_set_style_text_color(obj, canon_colour(rgb), LV_PART_MAIN);
+    lv_color_t c = canon_colour(rgb);
+    if (lv_color_eq(lv_obj_get_style_text_color(obj, LV_PART_MAIN), c))
+        return;
+    lv_obj_set_style_text_color(obj, c, LV_PART_MAIN);
 }
 
 static void set_bg(lv_obj_t *obj, uint32_t rgb)
 {
-    lv_obj_set_style_bg_color(obj, canon_colour(rgb), LV_PART_MAIN);
+    lv_color_t c = canon_colour(rgb);
+    if (lv_color_eq(lv_obj_get_style_bg_color(obj, LV_PART_MAIN), c))
+        return;
+    lv_obj_set_style_bg_color(obj, c, LV_PART_MAIN);
+}
+
+static void set_pos_if_changed(lv_obj_t *obj, int32_t x, int32_t y)
+{
+    if (lv_obj_get_style_x(obj, LV_PART_MAIN) != x)
+        lv_obj_set_x(obj, x);
+    if (lv_obj_get_style_y(obj, LV_PART_MAIN) != y)
+        lv_obj_set_y(obj, y);
+}
+
+static void set_width_if_changed(lv_obj_t *obj, int32_t w)
+{
+    if (lv_obj_get_style_width(obj, LV_PART_MAIN) != w)
+        lv_obj_set_width(obj, w);
+}
+
+static void set_size_if_changed(lv_obj_t *obj, int32_t w, int32_t h)
+{
+    if (lv_obj_get_style_width(obj, LV_PART_MAIN) != w)
+        lv_obj_set_width(obj, w);
+    if (lv_obj_get_style_height(obj, LV_PART_MAIN) != h)
+        lv_obj_set_height(obj, h);
+}
+
+static void set_border_width_if_changed(lv_obj_t *obj, int32_t w)
+{
+    if (lv_obj_get_style_border_width(obj, LV_PART_MAIN) != w)
+        lv_obj_set_style_border_width(obj, w, LV_PART_MAIN);
+}
+
+static void set_border_colour_if_changed(lv_obj_t *obj, uint32_t rgb)
+{
+    lv_color_t c = canon_colour(rgb);
+    if (lv_color_eq(lv_obj_get_style_border_color(obj, LV_PART_MAIN), c))
+        return;
+    lv_obj_set_style_border_color(obj, c, LV_PART_MAIN);
+}
+
+static void set_font_if_changed(lv_obj_t *obj, const lv_font_t *font)
+{
+    if (lv_obj_get_style_text_font(obj, LV_PART_MAIN) != font)
+        lv_obj_set_style_text_font(obj, font, LV_PART_MAIN);
 }
 
 static lv_obj_t *make_box(lv_obj_t *parent, uint32_t rgb, int x, int y, int w, int h)
@@ -612,7 +700,7 @@ static int overlay_choice_write(const char *id, const char *label, int option_in
         /* stock ML bitrate.c: 0 OFF, 1 Elapsed, 2 Remain.Card, 3 Remain.4GB */
         if (option_index < 0 || option_index > 3) return 0;
         if (!set_config_var("time.indicator", option_index)) return 0;
-        config_save();
+        videoos_request_save(0);
         return 1;
     }
 
@@ -977,7 +1065,7 @@ static void apply_option(const canon_option_t *option)
         }
         else
         {
-            config_save();
+            videoos_request_save(1);
             close_options();
             v.focus = (int)(row - canon_rows);
             snprintf(v.note, sizeof(v.note),
@@ -996,7 +1084,7 @@ static void apply_option(const canon_option_t *option)
         else
         {
             videoos_menu_theme = option_index;
-            config_save();
+            videoos_request_save(0);
             close_options();
             v.focus = (int)(row - canon_rows);
             snprintf(v.note, sizeof(v.note),
@@ -1096,22 +1184,22 @@ static void fill_row(int slot, int row_index, int y, int focused)
     lv_obj_t *box = v.row_box[slot];
 
     set_hidden(box, 0);
-    lv_obj_set_pos(box, ROW_X, y);
+    set_pos_if_changed(box, ROW_X, y);
     set_bg(box, focused ? C_ROW_ACTIVE : C_ROW);
-    lv_obj_set_style_border_width(box, focused ? 2 : 0, LV_PART_MAIN);
-    lv_obj_set_style_border_color(box, canon_colour(video_theme_accent()), LV_PART_MAIN);
+    set_border_width_if_changed(box, focused ? 2 : 0);
+    if (focused)
+        set_border_colour_if_changed(box, video_theme_accent());
     set_hidden(v.row_line[slot], focused ? 1 : 0);
 
     /* 28px is the camera-test scale.  Only the three long ML card-benchmark
      * labels fall to 22px so the settings keep their real names. */
-    lv_obj_set_style_text_font(v.row_label[slot],
-                               strlen(row->label) > 24 ? &ml_font_sans_22 : &ml_font_sans_28,
-                               LV_PART_MAIN);
+    set_font_if_changed(v.row_label[slot],
+                        strlen(row->label) > 24 ? &ml_font_sans_22 : &ml_font_sans_28);
     int child = row->show_if != 0xffff;
     /* Condition rows (Marker, Zebra tuning, etc.) keep the same left edge as
      * top-level rows; only their visibility depends on the parent. */
-    lv_obj_set_pos(v.row_label[slot], ROW_LABEL_X, 7);
-    lv_obj_set_width(v.row_label[slot], ROW_LABEL_W);
+    set_pos_if_changed(v.row_label[slot], ROW_LABEL_X, 7);
+    set_width_if_changed(v.row_label[slot], ROW_LABEL_W);
     set_text(v.row_label[slot], canon_i18n(row->label));
     set_text_colour(v.row_label[slot], focused ? C_TEXT_ACTIVE : (child ? 0xb9b9b9 : C_TEXT));
 
@@ -1151,8 +1239,8 @@ static void fill_row(int slot, int row_index, int y, int focused)
     }
     set_text_colour(v.row_value[slot], value_colour);
 
-    lv_obj_set_pos(v.row_meta[slot], 510, 14);
-    lv_obj_set_width(v.row_meta[slot], 170);
+    set_pos_if_changed(v.row_meta[slot], 510, 14);
+    set_width_if_changed(v.row_meta[slot], 170);
     if (strcmp(row->id, "aspect") == 0)
     {
         /* Locked Open Gate 3:2: readout mode is part of the white value;
@@ -1205,10 +1293,8 @@ static void fill_row(int slot, int row_index, int y, int focused)
         /* Hand-rolled shadcn-style switch: a filled rounded track with a
          * large round thumb that slides across.  Off = muted track + light
          * thumb; on = green track + dark thumb and the green ON value. */
-        lv_obj_set_style_bg_opa(v.row_track[slot], LV_OPA_COVER, LV_PART_MAIN);
-        lv_obj_set_style_border_width(v.row_track[slot], 0, LV_PART_MAIN);
         set_bg(v.row_track[slot], on ? C_GREEN : C_SWITCH_OFF);
-        lv_obj_set_pos(v.row_knob[slot], on ? 20 : 2, 2);
+        set_pos_if_changed(v.row_knob[slot], on ? 20 : 2, 2);
         set_bg(v.row_knob[slot], on ? C_SCREEN : C_TEXT);
     }
 }
@@ -1294,9 +1380,9 @@ static void update_open_choice(void)
 
     int count = row->option_count;
     int shown = count < CANON_OPTION_SLOTS ? count : CANON_OPTION_SLOTS;
-    lv_obj_set_size(v.panel, ACCORDION_W, 4 + shown * OPTION_H);
-    lv_obj_set_style_border_width(v.panel, 2, LV_PART_MAIN);
-    lv_obj_set_style_border_color(v.panel, canon_colour(video_theme_accent()), LV_PART_MAIN);
+    set_size_if_changed(v.panel, ACCORDION_W, 4 + shown * OPTION_H);
+    set_border_width_if_changed(v.panel, 2);
+    set_border_colour_if_changed(v.panel, video_theme_accent());
     set_hidden(v.panel, 0);
 
     for (int i = 0; i < CANON_OPTION_SLOTS; i++)
@@ -1319,10 +1405,11 @@ static void update_open_choice(void)
         const canon_option_t *option = &options[oi];
         int cursor = oi == v.option_cursor;
         int oy = OPTION_Y + i * OPTION_H;
-        lv_obj_set_pos(v.option_box[i], OPTION_X, oy);
+        set_pos_if_changed(v.option_box[i], OPTION_X, oy);
         set_bg(v.option_box[i], cursor ? C_OPTION_ON : C_OPTION);
-        set_text(v.option_label[i], canon_i18n(option->label));
-        lv_obj_set_pos(v.option_label[i], 24, 6);
+        const char *opt_label = canon_i18n(option->label);
+        set_text(v.option_label[i], opt_label);
+        set_pos_if_changed(v.option_label[i], 24, 6);
         set_text_colour(v.option_label[i], option->locked ? C_FAINT : (cursor ? 0xffffff : C_TEXT));
         if (!option->locked && is_aspect_guide(row))
         {
@@ -1332,14 +1419,16 @@ static void update_open_choice(void)
 
         if (option->detail[0])
         {
-            lv_obj_update_layout(v.option_label[i]);
-            int label_w = lv_obj_get_width(v.option_label[i]);
+            lv_point_t sz = { 0, 0 };
+            lv_text_get_size(&sz, opt_label, &ml_font_sans_28, 0, 0,
+                             LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            int label_w = sz.x;
             set_text(v.option_detail[i], canon_i18n(option->detail));
             set_text_colour(v.option_detail[i], option->locked ? C_FAINT : C_DIM);
             int detail_x = 24 + label_w + 10;
             int detail_w = OPTION_W - detail_x - 8;
-            lv_obj_set_width(v.option_detail[i], detail_w > 20 ? detail_w : 20);
-            lv_obj_set_pos(v.option_detail[i], detail_x, 13);
+            set_width_if_changed(v.option_detail[i], detail_w > 20 ? detail_w : 20);
+            set_pos_if_changed(v.option_detail[i], detail_x, 13);
             set_hidden(v.option_detail[i], 0);
         }
         else
@@ -1353,7 +1442,7 @@ static void update_open_choice(void)
     if (v.option_cursor >= v.option_scroll)
     {
         int slot = v.option_cursor - v.option_scroll;
-        lv_obj_set_pos(v.marker, ACCORDION_X - 11, OPTION_Y + slot * OPTION_H + 11);
+        set_pos_if_changed(v.marker, ACCORDION_X - 11, OPTION_Y + slot * OPTION_H + 11);
         set_hidden(v.marker, 0);
     }
 
@@ -1404,52 +1493,29 @@ static void update_guide_preview(void)
     set_hidden(v.g239_label, !c239);
     if (c43)
     {
-        lv_obj_set_style_border_color(v.g43, canon_colour(c43), LV_PART_MAIN);
+        set_border_colour_if_changed(v.g43, c43);
         set_text_colour(v.g43_label, c43);
     }
     if (c169)
     {
-        lv_obj_set_style_border_color(v.g169, canon_colour(c169), LV_PART_MAIN);
+        set_border_colour_if_changed(v.g169, c169);
         set_text_colour(v.g169_label, c169);
     }
     if (c239)
     {
-        lv_obj_set_style_border_color(v.g239, canon_colour(c239), LV_PART_MAIN);
+        set_border_colour_if_changed(v.g239, c239);
         set_text_colour(v.g239_label, c239);
     }
     set_hidden(v.preview, 0);
 }
 
-/* Transparent guide-overlay mode.  Index0 is the BMP overlay's transparent
- * colour, so LiveView shows through everywhere except the guide lines and
- * footer.  This uses LVGL's existing transparent-overlay path, not the slow
- * raw_rec_update_preview() replacement renderer.  Menu chrome is hidden
- * while active; SET/BACK restores the normal opaque Canon menu. */
+/* Transparent guide-overlay mode.  Input handlers only toggle state flags;
+ * sync_view_mode_lvgl() applies LVGL child visibility on menu_redraw_task. */
 static void set_guide_preview_mode(int on)
 {
     v.guide_preview = on ? 1 : 0;
-    if (!v.built || v.preview == NULL) return;
-
-    uint32_t n = lv_obj_get_child_count(v.root);
-    if (on)
-    {
-        for (uint32_t i = 0; i < n; i++)
-        {
-            lv_obj_t *ch = lv_obj_get_child(v.root, (int32_t)i);
-            if (ch != v.preview) set_hidden(ch, 1);
-        }
-        /* gray(0) => palette index0 = transparent in the BMP overlay. */
-        lv_obj_set_style_bg_color(v.root, lv_color_black(), LV_PART_MAIN);
-        lv_obj_set_style_bg_opa(v.root, LV_OPA_COVER, LV_PART_MAIN);
-        update_guide_preview();
-    }
-    else
-    {
-        for (uint32_t i = 0; i < n; i++)
-            set_hidden(lv_obj_get_child(v.root, (int32_t)i), 0);
-        set_hidden(v.preview, 1);
-        set_bg(v.root, C_SCREEN);
-    }
+    if (v.guide_preview)
+        v.quick_modal = 0;
 }
 
 /* Center a single icon's ink, not just its line box.  The fonts carry
@@ -1489,8 +1555,8 @@ static void quick_modal_update(void)
         set_text_colour(v.quick_glyph[i], on ? C_SCREEN : C_TEXT);
         set_text_colour(v.quick_name[i], on ? C_TEXT : 0xa3a3a3);
         uint32_t border = (v.quick_focus == i) ? video_theme_accent() : (on ? C_TEXT : C_BORDER);
-        lv_obj_set_style_border_color(v.quick_button[i], canon_colour(border), LV_PART_MAIN);
-        lv_obj_set_style_border_width(v.quick_button[i], (v.quick_focus == i) ? 3 : 2, LV_PART_MAIN);
+        set_border_colour_if_changed(v.quick_button[i], border);
+        set_border_width_if_changed(v.quick_button[i], (v.quick_focus == i) ? 3 : 2);
     }
 }
 
@@ -1507,33 +1573,48 @@ static void quick_modal_toggle(int i)
          * The full Overlay -> Magic Zoom page can still choose another mode. */
         menu_set_value_from_script("Magic Zoom", "Trigger mode", 4);
     }
-    quick_modal_update();
 }
 
 static void set_quick_modal_mode(int on)
 {
-    if (!v.built || v.quick == NULL) return;
-
     if (on && v.guide_preview)
-        set_guide_preview_mode(0);
-
+        v.guide_preview = 0;
     v.quick_modal = on ? 1 : 0;
     v.quick_touch_latched = 0;
+}
+
+static void sync_view_mode_lvgl(void)
+{
+    if (!v.built || v.root == NULL) return;
+    int desired = v.quick_modal ? CANON_MODE_QUICK_MODAL :
+                  v.guide_preview ? CANON_MODE_GUIDE_PREVIEW :
+                  CANON_MODE_STANDARD;
+    if (desired == v.applied_mode)
+        return;
+
     uint32_t n = lv_obj_get_child_count(v.root);
-    if (on)
+    if (desired == CANON_MODE_QUICK_MODAL)
     {
         for (uint32_t i = 0; i < n; i++)
         {
             lv_obj_t *ch = lv_obj_get_child(v.root, (int32_t)i);
             if (ch != v.quick) set_hidden(ch, 1);
         }
-        /* ML suppresses its live overlays while the menu renderer is open,
-         * so toggles cannot visibly update LiveView here.  Use an opaque
-         * modal instead of showing a frozen LiveView behind the controls. */
         set_bg(v.root, C_SCREEN);
         lv_obj_set_style_bg_opa(v.root, LV_OPA_COVER, LV_PART_MAIN);
         set_hidden(v.quick, 0);
-        quick_modal_update();
+    }
+    else if (desired == CANON_MODE_GUIDE_PREVIEW)
+    {
+        for (uint32_t i = 0; i < n; i++)
+        {
+            lv_obj_t *ch = lv_obj_get_child(v.root, (int32_t)i);
+            if (ch != v.preview) set_hidden(ch, 1);
+        }
+        /* gray(0) => palette index0 = transparent in the BMP overlay. */
+        if (!lv_color_eq(lv_obj_get_style_bg_color(v.root, LV_PART_MAIN), lv_color_black()))
+            lv_obj_set_style_bg_color(v.root, lv_color_black(), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(v.root, LV_OPA_COVER, LV_PART_MAIN);
     }
     else
     {
@@ -1543,6 +1624,7 @@ static void set_quick_modal_mode(int on)
         set_hidden(v.quick, 1);
         set_bg(v.root, C_SCREEN);
     }
+    v.applied_mode = desired;
 }
 
 void canon_menu_show_quick_modal(void)
@@ -1822,6 +1904,8 @@ void canon_menu_redraw(const struct menu_view_state *state)
     (void)state;
     if (!v.built) return;
 
+    sync_view_mode_lvgl();
+
     if (v.quick_modal)
     {
         quick_modal_update();
@@ -2041,7 +2125,6 @@ int canon_menu_key(enum menu_renderer_key key)
         }
         else
             return 1;
-        quick_modal_update();
         return 1;
     }
 
@@ -2248,7 +2331,7 @@ int canon_menu_key(enum menu_renderer_key key)
                     }
                     else
                     {
-                        config_save();
+                        videoos_request_save(0);
                         snprintf(v.note, sizeof(v.note), "%s",
                                  "Saved. Tally appears only while recording.");
                         v.note_warning = 0;
@@ -2259,7 +2342,7 @@ int canon_menu_key(enum menu_renderer_key key)
                     int on = !was_on;
                     videoos_menu_beep = on ? 1 : 0;
                     values[row->value_id] = on ? "ON" : "OFF";
-                    config_save();
+                    videoos_request_save(0);
                     v.note[0] = 0;
                     v.note_warning = 0;
                     if (on)

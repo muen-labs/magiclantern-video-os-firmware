@@ -339,13 +339,18 @@ static void leds_on()
 /* to refactor with CBR */
 extern int module_shutdown();
 
-/* Append a line to ML/LOGS/SHUTDOWN.LOG; used to locate shutdown hangs. */
+/* Shutdown tracing: default to DryosDebugMsg so PropMgr and shutdown hooks
+ * do not stall on synchronous SD card FIO writes unless explicitly enabled. */
 void ml_shutdown_log(const char *msg)
 {
+#ifdef CONFIG_SHUTDOWN_DISK_LOG
     FILE *f = FIO_CreateFileOrAppend("ML/LOGS/SHUTDOWN.LOG");
     if (!f) return;
     FIO_WriteFile(f, (void *) msg, (uint32_t) strlen(msg));
     FIO_CloseFile(f);
+#else
+    DryosDebugMsg(0, 15, "%s", msg);
+#endif
 }
 
 static void ml_shutdown()
@@ -398,11 +403,7 @@ PROP_HANDLER(PROP_TERMINATE_SHUT_REQ)
 {
     /* 0=request, 3=execute, 4=cancel */
     /* 3 appears too late for saving config files */
-    {
-        char lbuf[64];
-        snprintf(lbuf, sizeof(lbuf), "PROP_TERMINATE_SHUT_REQ %d\n", (int)buf[0]);
-        ml_shutdown_log(lbuf);
-    }
+    DryosDebugMsg(0, 15, "PROP_TERMINATE_SHUT_REQ %d", (int)buf[0]);
     if (buf[0] == 0)
     {
         /* keep the LEDs on until shutdown completes */
@@ -420,7 +421,7 @@ PROP_HANDLER(PROP_ABORT)
 
     if (buf[0] == 1)
     {
-        ml_shutdown_log("PROP_ABORT 1\n");
+        DryosDebugMsg(0, 15, "PROP_ABORT 1");
         /* 5D3: this prevents RING and RASEN from being saved
          * when opening battery door (check with e.g. PROP_VIDEO_SYSTEM) */
 #ifdef CONFIG_5D3

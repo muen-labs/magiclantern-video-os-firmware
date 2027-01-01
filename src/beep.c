@@ -12,10 +12,13 @@ extern int gui_state;
 extern int file_number;
 
 int beep_playing = 0;
+#define BEEP_PLAYING_LOAD()     (*(volatile int *)&beep_playing)
+#define BEEP_PLAYING_STORE(val) (*(volatile int *)&beep_playing = (val))
 
 #ifdef CONFIG_BEEP
 static volatile int beep_shutdown_flag = 0;
 extern void ml_shutdown_log(const char *msg);
+extern int is_camera(const char *model, const char *version);
 
 /* ASIF interface (private) */
 extern void StartASIFDMADAC(void* buf1, int N1, int buf2, int N2, void (*continue_cbr)(void*), void* cbr_arg_maybe);
@@ -92,6 +95,72 @@ static int is_safe_to_beep()
     return 1;
 }
 
+/*
+ * Native Canon touchscreen sound-effect engine (./SoundDevice/TouchSound.c,
+ * AudioSEPlay / AudioSEStop).  Plays Canon's pre-baked ROM RIFF WAV UI tap
+ * click asynchronously through Canon's dedicated TouchSound state machine,
+ * which owns SoundDev locking, checks ACTRL/ASIF busy state before touching
+ * the codec, and uses zero ML heap or DMA buffers.
+ *
+ * Verified ROM entry points & prologues:
+ *   - EOS M 2.0.2: AudioSEPlay 0xFF339DF4, AudioSEStop 0xFF339DC4.
+ *                  Stock PlayClickSound (0xFF133CF8) calls AudioSEPlay(0),
+ *                  selecting the SE[0] UI click WAV (vol 7).
+ *   - EOS 70D 1.1.2: AudioSEPlay 0xFF33E7C0 (SE[0] 48 kHz tap vol 7),
+ *                    AudioSEStop 0xFF33E790
+ */
+static int (*canon_audio_se_play)(int, void *, void *) = NULL;
+static int canon_se_mode = 0; /* 0 unchecked, -1 unavailable, 1 EOSM, 2 70D */
+
+static int canon_touch_se_available(void)
+{
+    if (canon_se_mode != 0)
+        return canon_se_mode > 0;
+
+    uint32_t play_addr = 0;
+    uint32_t stop_addr = 0;
+    int mode = -1;
+    if (is_camera("EOSM", "2.0.2"))
+    {
+        play_addr = 0xFF339DF4;
+        stop_addr = 0xFF339DC4;
+        mode = 1;
+    }
+    else if (is_camera("70D", "1.1.2"))
+    {
+        play_addr = 0xFF33E7C0;
+        stop_addr = 0xFF33E790;
+        mode = 2;
+    }
+
+    if (mode > 0 &&
+        MEM(play_addr) == 0xE92D47FF && MEM(play_addr + 4) == 0xE1A05000 &&
+        MEM(stop_addr) == 0xE92D4070 && MEM(stop_addr + 4) == 0xE1A04000)
+    {
+        canon_audio_se_play = (int (*)(int, void *, void *))play_addr;
+        canon_se_mode = mode;
+        return 1;
+    }
+
+    canon_se_mode = -1;
+    return 0;
+}
+
+static int canon_play_touch_se(void)
+{
+    if (beep_shutdown_flag || RECORDING || audio_recording)
+        return 0;
+    if (!canon_touch_se_available())
+        return 0;
+    /* Canon's stock PlayClickSound (0xFF133CF8 on EOS M 2.0.2) calls
+     * AudioSEPlay(0, 0, 0): SE[0] is the normal UI click WAV (1,018 B,
+     * 22.05 kHz mono, volume 7).  Use exactly that sound. */
+    int se_id = 0;
+    /* AudioSEPlay returns 0 when the event was queued; non-zero means the
+     * TouchSound state machine declined it (busy / not ready). */
+    return canon_audio_se_play(se_id, 0, 0) == 0;
+}
+
 #ifndef CONFIG_BEEP_SOUNDDEV
 static void asif_stopped_cbr()
 {
@@ -138,6 +207,41 @@ static void (*beep_snd_standby_out)(void) = (void (*)(void)) BEEP_SND_STANDBY_OU
 
 static volatile int beep_snd_done = 0;
 static volatile int beep_snd_stop_req = 0;
+static int beep_snd_checked = 0;
+static struct semaphore *beep_snd_stop_sem = NULL;
+
+static int beep_snd_check(void)
+{
+    if (beep_snd_checked)
+        return beep_snd_checked > 0;
+    if (!is_camera("EOSM", "2.0.2") || !beep_snd_stop_sem)
+    {
+        beep_snd_checked = -1;
+        return 0;
+    }
+    static const struct { uint32_t addr, instr; } fp[] = {
+        { BEEP_SND_LOCK,         0xE92D4010 },
+        { BEEP_SND_UNLOCK,       0xE92D4010 },
+        { BEEP_SND_SET_SPEAKER,  0xE92D4008 },
+        { BEEP_SND_SAMPLING_OUT, 0xE52DE004 },
+        { BEEP_SND_SET_VOLUME,   0xE92D401C },
+        { BEEP_SND_ACTIVE_OUT,   0xE92D4010 },
+        { BEEP_SND_ADD_BUFFER,   0xE92D4070 },
+        { BEEP_SND_START_OUT,    0xE92D4070 },
+        { BEEP_SND_STOP_OUT,     0xE92D4070 },
+        { BEEP_SND_STANDBY_OUT,  0xE92D4010 },
+    };
+    for (int i = 0; i < COUNT(fp); i++)
+    {
+        if (MEM(fp[i].addr) != fp[i].instr)
+        {
+            beep_snd_checked = -1;
+            return 0;
+        }
+    }
+    beep_snd_checked = 1;
+    return 1;
+}
 
 static void beep_snd_buffer_cbr(int arg1, int arg2, int arg3)
 {
@@ -146,7 +250,8 @@ static void beep_snd_buffer_cbr(int arg1, int arg2, int arg3)
 
 static void beep_snd_stop_cbr(int arg1, int arg2, int arg3)
 {
-    /* stop completion: nothing to release, SoundDev is driven by beep_task */
+    if (beep_snd_stop_sem)
+        give_semaphore(beep_snd_stop_sem);
 }
 
 /* Legacy name used by audio_stop_playback(): request an early stop. */
@@ -157,18 +262,27 @@ static void asif_stop_cbr()
 
 static int play_sounddev_tone(const int16_t *samples, int N, int sample_rate)
 {
-    if (!samples || N <= 0 || sample_rate <= 0) return 0;
+    if (!samples || N <= 0 || sample_rate <= 0 || beep_shutdown_flag)
+        return 0;
+    if (!beep_snd_check())
+        return 0;
 
-    uint32_t bytes = (uint32_t)N * 2;
+    /* Keep DMA transfer lengths a 32-byte multiple on ARMv5/Digic 5. */
+    uint32_t bytes = ((uint32_t)N * 2) & ~31u;
+    if (bytes == 0)
+        return 0;
+
     void *raw = fio_malloc(bytes + 64);
     if (!raw) return 0;
     uint8_t *buf = UNCACHEABLE((uint8_t *)(((uintptr_t)raw + 31) & ~31));
     memcpy(buf, samples, bytes);
 
-    if (beep_snd_lock(500) != 0)
+    /* Short lock timeout (50 ms): if Canon movie audio or mlv_play holds
+     * SoundDev, skip the beep cleanly rather than stalling beep_task. */
+    if (beep_snd_lock(50) != 0)
     {
-        ml_shutdown_log("beep: sounddev lock busy\n");
-        fio_free(raw);
+        DryosDebugMsg(0, 15, "beep: sounddev lock busy");
+        if (raw) fio_free(raw);
         return 0;
     }
 
@@ -179,27 +293,30 @@ static int play_sounddev_tone(const int16_t *samples, int N, int sample_rate)
     beep_snd_sampling_out(sample_rate, 16, 1);
     beep_snd_set_volume_out(COERCE(beep_volume, 0, 10));
     beep_snd_active_out();
-    beep_snd_add_buffer(buf, bytes);
+    beep_snd_add_buffer(buf, (int)bytes);
     beep_snd_start_out(beep_snd_buffer_cbr, 0);
 
-    /* Wait for the tone to finish, an early stop request, or a timeout. */
+    /* Wait for the tone to finish, an early stop request, shutdown, or timeout. */
     uint32_t t0 = get_ms_clock();
-    uint32_t wait_ms = (uint32_t)N * 1000 / (uint32_t)sample_rate + 300;
-    while (!beep_snd_done && !beep_snd_stop_req &&
+    uint32_t wait_ms = (bytes / 2) * 1000 / (uint32_t)sample_rate + 300;
+    while (!beep_snd_done && !beep_snd_stop_req && !beep_shutdown_flag &&
            (uint32_t)(get_ms_clock() - t0) < wait_ms)
         msleep(5);
-    if (!beep_snd_done && !beep_snd_stop_req)
-        ml_shutdown_log("beep: sounddev completion timeout\n");
+    if (!beep_snd_done && !beep_snd_stop_req && !beep_shutdown_flag)
+        DryosDebugMsg(0, 15, "beep: sounddev completion timeout");
 
-    /* Stop output and release the driver.  Canon's own sound-effect player
-     * (FF1116B0) calls StopOut -> StandbyOut -> UnLock without waiting for
-     * the stop callback, so do the same and keep menu beeps immediate. */
+    /* Wait for StopOut completion before StandbyOut / UnLock / freeing raw
+     * (matches mlpa_stop() in mlv_play) so rapid menu taps never re-enter
+     * SoundDev or free a buffer while DMA is still stopping. */
+    while (!take_semaphore(beep_snd_stop_sem, 1)) {}
     beep_snd_stop_out(beep_snd_stop_cbr, 0);
+    int stop_err = take_semaphore(beep_snd_stop_sem, 500);
     beep_snd_standby_out();
     beep_snd_unlock();
 
     beep_snd_stop_req = 0;
-    fio_free(raw);
+    if (raw && stop_err == 0)
+        fio_free(raw);
     return 1;
 }
 #else
@@ -212,15 +329,21 @@ static void asif_stop_cbr()
 
 static void beep_wait_done(int sleep_ms)
 {
-    while (beep_playing) msleep(sleep_ms);
+    if (sleep_ms <= 0) sleep_ms = 10;
+    int waited = 0;
+    while (BEEP_PLAYING_LOAD() && waited < 1500)
+    {
+        msleep(sleep_ms);
+        waited += sleep_ms;
+    }
 }
 
 static void play_beep(int16_t* buf, int N)
 {
-    beep_playing = 1;
+    BEEP_PLAYING_STORE(1);
 #ifdef CONFIG_BEEP_SOUNDDEV
     play_sounddev_tone(buf, N, 48000);
-    beep_playing = 0;
+    BEEP_PLAYING_STORE(0);
 #else
     SetSamplingRate(48000, 1);
     MEM(0xC0920210) = 4; // SetASIFDACModeSingleINT16
@@ -233,10 +356,10 @@ static void play_beep(int16_t* buf, int N)
 
 static void play_beep_ex(int16_t* buf, int N, int sample_rate)
 {
-    beep_playing = 1;
+    BEEP_PLAYING_STORE(1);
 #ifdef CONFIG_BEEP_SOUNDDEV
     play_sounddev_tone(buf, N, sample_rate);
-    beep_playing = 0;
+    BEEP_PLAYING_STORE(0);
 #else
     SetSamplingRate(sample_rate, 1);
     MEM(0xC0920210) = 4; // SetASIFDACModeSingleINT16
@@ -724,7 +847,10 @@ void unsafe_beep()
         return;
     }
 
-    beep_wait_done(20);
+    /* Never block gui_main_task waiting for a previous beep to finish;
+     * drop overlapping short feedback beeps immediately instead. */
+    if (BEEP_PLAYING_LOAD())
+        return;
 
     #ifdef FEATURE_WAV_RECORDING
     if (audio_recording) return;
@@ -760,6 +886,21 @@ void beep_times(int times)
 
 void beep()
 {
+    if (!beep_enabled)
+    {
+        info_led_blink(1, 50, 50);
+        return;
+    }
+
+    /* Try Canon's native TouchSound engine (AudioSEPlay) synchronously in
+     * the caller's (GUI) context.  If the SE state machine accepts the
+     * click, it owns the sound asynchronously.  If it declines (busy or not
+     * ready), fall through to ML's own SoundDev tone path. */
+    if (canon_touch_se_available())
+    {
+        if (canon_play_touch_se())
+            return;
+    }
     if (!is_safe_to_beep())
         return;
     
@@ -847,7 +988,11 @@ static void beep_task()
         else if (beep_type == BEEP_LONG)
         {
             info_led_on();
+#ifdef CONFIG_BEEP_SOUNDDEV
+            int N = 48000;
+#else
             int N = 48000*5;
+#endif
             int16_t* beep_buf = malloc(N*2);
             if (!beep_buf) { N = 48000; beep_buf = malloc(N*2); } // not enough RAM, try a shorter tone
             if (!beep_buf) { N = 10000; beep_buf = malloc(N*2); } // even shorter
@@ -870,10 +1015,12 @@ static void beep_task()
         }
         else if (beep_type == BEEP_CUSTOM_LEN_FREQ)
         {
-            int N = beep_custom_duration * 48;
+            int dur = COERCE(beep_custom_duration, 1, 5000);
+            int freq = COERCE(beep_custom_frequency, 20, 20000);
+            int N = dur * 48;
             int16_t* beep_buf = malloc(N*2);
             if (!beep_buf) continue; // give up
-            generate_beep_tone(beep_buf, N, beep_custom_frequency, 0);
+            generate_beep_tone(beep_buf, N, freq, 0);
             play_beep(beep_buf, N);
             beep_wait_done(20);
             free(beep_buf);
@@ -902,7 +1049,9 @@ static void beep_task()
             free(beep_buf);
         }
         msleep(100);
+#ifndef CONFIG_BEEP_SOUNDDEV
         audio_configure(1);
+#endif
     }
 }
 
@@ -1278,6 +1427,10 @@ static void beep_init()
 #endif
 
     beep_sem = create_named_semaphore("beep_sem", SEM_CREATE_LOCKED);
+#ifdef CONFIG_BEEP_SOUNDDEV
+    beep_snd_stop_sem = create_named_semaphore("beep_snd_stop", SEM_CREATE_LOCKED);
+#endif
+    (void)canon_touch_se_available();
     menu_add("Audio", beep_menus, COUNT(beep_menus));
 
 #ifdef FEATURE_WAV_RECORDING
@@ -1299,17 +1452,20 @@ void beep_shutdown(void)
 {
     char lbuf[96];
     beep_shutdown_flag = 1;
+#ifdef CONFIG_BEEP_SOUNDDEV
+    beep_snd_stop_req = 1;
+#endif
     snprintf(lbuf, sizeof(lbuf), "beep_shutdown enter playing=%d t=%d\n",
-             beep_playing, get_ms_clock());
+             BEEP_PLAYING_LOAD(), get_ms_clock());
     ml_shutdown_log(lbuf);
     int waited = 0;
-    for (int i = 0; i < 100 && beep_playing; i++)
+    for (int i = 0; i < 100 && BEEP_PLAYING_LOAD(); i++)
     {
         msleep(10);
         waited += 10;
     }
     snprintf(lbuf, sizeof(lbuf), "beep_shutdown exit playing=%d waited=%d t=%d\n",
-             beep_playing, waited, get_ms_clock());
+             BEEP_PLAYING_LOAD(), waited, get_ms_clock());
     ml_shutdown_log(lbuf);
 }
 

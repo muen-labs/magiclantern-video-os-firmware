@@ -1177,14 +1177,14 @@ static int lvgl_ui_open(void)
     display_wanted = 1;
     close_focused = 0;
     next_frame_ms = 0;
-    give_semaphore(lvgl_ui_sem);
     // The Canon-style video menu is the home screen of this branch's ML
     // menu.  This runs from menu_task before the first frame.
     canon_menu_enter_home();
-    select_menu_by_name("Movie", NULL);
     pending_quick_modal = get_config_var("videoos.quick_modal.request") == 1;
     if (pending_quick_modal)
         set_config_var("videoos.quick_modal.request", 0);
+    give_semaphore(lvgl_ui_sem);
+    select_menu_by_name("Movie", NULL);
     return 0;
 }
 
@@ -1205,6 +1205,7 @@ static void lvgl_ui_close(void)
 
     // file IO after releasing the lock; menu_redraw_task won't touch
     // the stats again until the next open()
+    canon_menu_flush_save();
     if (frames > 0)
         stats_write(now_us());
 }
@@ -1436,19 +1437,27 @@ static int lvgl_ui_simplified_touch(int x, int y)
 // simple LVGL close X uses CLOSE_SIZE.  Both get CLOSE_HIT_PAD touch margin.
 static int lvgl_ui_touch(int x, int y)
 {
+    take_semaphore(lvgl_ui_sem, 0);
     if (!display_wanted)
+    {
+        give_semaphore(lvgl_ui_sem);
         return 0;
+    }
     /* The menu is opening and the LVGL renderer owns the screen, but its
      * first frame has not been built yet.  Swallow that trailing touch
      * instead of letting menu.c turn it into fake Q / a menu close. */
     if (!ui.built)
+    {
+        give_semaphore(lvgl_ui_sem);
         return 1;
+    }
 
     int close_x = 720 - CLOSE_SIZE - CLOSE_MARGIN;
     int close_y = (geo.topbar_h - CLOSE_SIZE) / 2;
     int close_w = CLOSE_SIZE;
     int close_h = CLOSE_SIZE;
     int close_available = close_hittable;
+    int want_redraw = 0;
 
     struct menu_view_state state = { 0 };
     menu_get_view_state(&state);
@@ -1457,7 +1466,12 @@ static int lvgl_ui_touch(int x, int y)
     {
         /* The quick-overlay modal owns all touches: round button hit test,
          * outside tap closes instead of the close/gear shortcut. */
-        return canon_menu_quick_modal_touch(x, y);
+        int handled = canon_menu_quick_modal_touch(x, y);
+        give_semaphore(lvgl_ui_sem);
+        canon_menu_flush_urgent_save();
+        if (handled)
+            menu_redraw();
+        return handled;
     }
     if (canon)
     {
@@ -1477,26 +1491,28 @@ static int lvgl_ui_touch(int x, int y)
         {
             canon_menu_show_ml_settings();
             canon_menu_touch_feedback();
-            menu_redraw();
+            want_redraw = 1;
         }
         else
         {
             gui_stop_menu();
             canon_menu_touch_feedback();
         }
+        give_semaphore(lvgl_ui_sem);
+        canon_menu_flush_urgent_save();
+        if (want_redraw)
+            menu_redraw();
         return 1;
     }
 
     if (canon)
-    {
         canon_menu_touch(x, y);
-        menu_redraw();
-    }
     else
-    {
         lvgl_ui_simplified_touch(x, y);
-        menu_redraw();
-    }
+
+    give_semaphore(lvgl_ui_sem);
+    canon_menu_flush_urgent_save();
+    menu_redraw();
 
     /* Consume all menu touches; anything not handled above must not reach
      * ML's legacy touch -> Q fallback. */
@@ -1525,6 +1541,8 @@ static int selected_is_first_visible(const struct menu_view_state *state)
 
 static int lvgl_ui_key(enum menu_renderer_key key)
 {
+    take_semaphore(lvgl_ui_sem, 0);
+    int rc = 0;
     struct menu_view_state state = { 0 };
     menu_get_view_state(&state);
     if (canon_menu_is_active(&state))
@@ -1532,7 +1550,8 @@ static int lvgl_ui_key(enum menu_renderer_key key)
         close_focused = 0;
         if (key == MENU_RENDERER_KEY_Q)
             key = MENU_RENDERER_KEY_BACK;
-        return canon_menu_key(key);
+        rc = canon_menu_key(key);
+        goto out;
     }
 
     if (close_focused)
@@ -1549,7 +1568,8 @@ static int lvgl_ui_key(enum menu_renderer_key key)
             close_focused = 0; // back to the unchanged row selection
         }
         /* Up on the X stays there (and absorbs key repeat). */
-        return 1;
+        rc = 1;
+        goto out;
     }
 
     /* D-pad route to the X: Up from the first visible row of a normal
@@ -1563,7 +1583,8 @@ static int lvgl_ui_key(enum menu_renderer_key key)
         selected_is_first_visible(&state))
     {
         close_focused = 1;
-        return 1;
+        rc = 1;
+        goto out;
     }
 
     /*
@@ -1574,7 +1595,10 @@ static int lvgl_ui_key(enum menu_renderer_key key)
      * entering the submenu.
      */
     if (key == MENU_RENDERER_KEY_Q)
-        return 0;
+    {
+        rc = 0;
+        goto out;
+    }
 
     /*
      * The 70D touchscreen maps a tap to Q/back; renderer hit-testing is
@@ -1593,15 +1617,21 @@ static int lvgl_ui_key(enum menu_renderer_key key)
         !state.lv_transparent_mode)
     {
         gui_stop_menu();
-        return 1;
+        rc = 1;
+        goto out;
     }
-    return 0;
+out:
+    give_semaphore(lvgl_ui_sem);
+    canon_menu_flush_urgent_save();
+    return rc;
 }
 
 static void lvgl_ui_touch_up(void)
 {
+    take_semaphore(lvgl_ui_sem, 0);
     if (canon_menu_quick_modal_active())
         canon_menu_quick_modal_touch_up();
+    give_semaphore(lvgl_ui_sem);
 }
 
 static struct menu_renderer lvgl_renderer = {

@@ -11,6 +11,11 @@ cropmark redraw fix, elapsed recording timecode and a 4 px tally frame on
 all four sides are described below. The update also installed the matching
 `mlv_lite.mo`.
 
+**2026-12-31 menu-touch freeze fix:** menu/touch feedback no longer blocks
+`gui_main_task` on a beep that never finishes, and short menu/touch clicks
+now use Canon's stock TouchSound engine (ROM AudioSEPlay) instead of ML's
+synthetic SoundDev tone. See "Menu beep and recording safety" below.
+
 ## Install
 
 Always replace `autoexec.bin`, `ML/modules/EOSM_202.sym` and
@@ -106,10 +111,26 @@ A camera photo of the HUD touch buttons will be added here when available.
 - **Video OS → My Menu → Menu beep** enables or disables short sound feedback
   for accepted touch and menu actions. The setting is saved as
   `videoos.menu_beep` in `ML/SETTINGS/magic.cfg` (default ON).
-- The EOS M beep backend is enabled with a deferred ASIF DAC stop. ML blocks
-  every beep while recording, so menu/touch feedback is silent during a
-  recording. In Movie LiveView with Canon audio or RAW video active, beeps
-  require `beep.movie = 1` in `ML/SETTINGS/magic.cfg` (also exposed as
+- **Native Canon touch click (EOS M 2.0.2):** short menu/touch beeps call
+  Canon's stock `AudioSEPlay` at `0xFF339DF4` with `(0, 0, 0)`, exactly
+  matching Canon's `PlayClickSound` callback at `0xFF133CF8`. SE[0] is
+  Canon's own UI click WAV at `0xFF906B5C` (1,018 bytes, 22.05 kHz mono
+  16-bit, volume 7; `AudioSEStop 0xFF339DC4`). Canon's TouchSound state machine
+  runs the sound asynchronously, checks the SoundDev lock and the
+  ACTRL/ASIF busy state before touching the codec, and silently skips the
+  click if the audio device is in use (for example movie-mode audio
+  capture). It uses no heap or DMA buffer, so it is safe in Movie LiveView
+  and does not need `beep.movie`.
+- **Freeze fix:** UI feedback never waits in a loop on the GUI task.
+  Overlapping short feedback beeps are dropped immediately and
+  `beep_wait_done()` has a 1.5 s safety timeout. The previous
+  `beep_playing = 1` wedge at shutdown could hang touch and power-off.
+- **Longer ML beeps** (`beep_times`, custom tones) still use ML's synthetic
+  SoundDev tone path. It takes a short 50 ms `SoundDevLock`, waits up to
+  500 ms for `StopOut` completion before `StandbyOut`/`UnLock`, and is
+  blocked while recording or shutting down. In Movie LiveView with Canon
+  audio or RAW video active those synthetic beeps still require
+  `beep.movie = 1` in `ML/SETTINGS/magic.cfg` (also exposed as
   Audio → Beep → **Beep in movie mode**).
 - `mlv_lite` suppresses its own automatic RAW sync/start/stop beeps on the
   EOS M; the card also sets `raw.sync_beep = 0` in

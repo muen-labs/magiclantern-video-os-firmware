@@ -27,7 +27,7 @@
 
 #define VON_VU_X 4
 #define VON_VU_Y 4
-#define VON_VU_W 160
+#define VON_VU_W 168
 
 /* FULL is the default for this first proof so the meters can be inspected
  * immediately.  RED ONLY follows the accepted automatic-reveal behaviour. */
@@ -42,13 +42,13 @@ static int vo70_status_state = -1;
 static int vo70_status_x;
 static int vo70_status_w;
 static volatile int vo70_write_speed_x100 = -1;
-static volatile int vo70_write_speed_fits;
+static volatile int vo70_write_speed_color = COLOR_WHITE;
 static int vo70_vu_drawn;
 
-void videoos_hud_native_write_speed_update(int speed_x100, int fits)
+void videoos_hud_native_write_speed_update(int speed_x100, int color)
 {
     vo70_write_speed_x100 = speed_x100;
-    vo70_write_speed_fits = fits;
+    vo70_write_speed_color = color;
 }
 
 static int vo70_active(void)
@@ -107,14 +107,14 @@ static void vo70_draw_vu(int bar_y)
     {
         if (vo70_vu_drawn)
         {
-            bmp_fill(COLOR_BLACK, 0, bar_y + VON_VU_Y, 248, 24);
+            bmp_fill(COLOR_BLACK, 0, bar_y + VON_VU_Y, VON_VU_X + VON_VU_W + 4, 24);
             vo70_vu_drawn = 0;
         }
         return;
     }
 
     vo70_vu_drawn = 1;
-    audio_draw_hud_meters(VON_VU_X, bar_y + VON_VU_Y, VON_VU_W);
+    audio_draw_compact_meters(VON_VU_X, bar_y + VON_VU_Y, VON_VU_W);
 }
 
 static void vo70_draw_status(int bar_y)
@@ -122,6 +122,9 @@ static void vo70_draw_status(int bar_y)
     char tc[16];
     vo70_timecode(tc, sizeof(tc));
 
+    /* STBY / red-dot REC is one element: green STBY, red REC.  Timecode is
+     * always white.  SD card MB/s uses MLV Lite's update_status() colours
+     * while recording, and green-fit / amber-slow for the standby estimate. */
     uint32_t state_font = FONT(FONT_MED, RECORDING ? COLOR_RED : COLOR_GREEN1, COLOR_BLACK);
     uint32_t tc_font = FONT(FONT_MED, COLOR_WHITE, COLOR_BLACK);
     const char *state = RECORDING ? "REC" : "STBY";
@@ -173,6 +176,26 @@ static void vo70_draw_top(void)
     if (first || resumed)
         bmp_fill(COLOR_BLACK, 0, y, VON_W, VON_BAR_H);
     vo70_draw_vu(y);
+
+    /* Frame rate to the right of the compact meter, e.g. 23.98p / 24p / 59.94p */
+    {
+        int fps = fps_get_current_x1000();
+        char fbuf[16];
+        if (fps > 0)
+        {
+            int whole = fps / 1000;
+            int frac2 = ((fps % 1000) + 5) / 10;
+            if (frac2 >= 100) { whole++; frac2 -= 100; }
+            if (frac2 == 0) snprintf(fbuf, sizeof(fbuf), "%dp", whole);
+            else snprintf(fbuf, sizeof(fbuf), "%d.%02dp", whole, frac2);
+        }
+        else snprintf(fbuf, sizeof(fbuf), "---p");
+        uint32_t ff = FONT(FONT_MED, COLOR_WHITE, COLOR_BLACK);
+        int fx = VON_VU_X + VON_VU_W + 8;
+        bmp_fill(COLOR_BLACK, fx - 2, y, 72, VON_BAR_H);
+        bmp_printf(ff, fx, y + (VON_BAR_H - fontspec_font(ff)->height) / 2, "%s", fbuf);
+    }
+
     vo70_draw_status(y);
 
     uint32_t raw_font = FONT(FONT_MED_LARGE, COLOR_WHITE, COLOR_BLACK);
@@ -203,9 +226,7 @@ static void vo70_draw_top(void)
         int speed = vo70_write_speed_x100;
         char sbuf[20];
         snprintf(sbuf, sizeof(sbuf), "%5d.%dMB/s", speed / 100, (speed / 10) % 10);
-        uint32_t sf = FONT(FONT_MED,
-                           vo70_write_speed_fits ? COLOR_GREEN1 : COLOR_ORANGE,
-                           COLOR_BLACK);
+        uint32_t sf = FONT(FONT_MED, vo70_write_speed_color, COLOR_BLACK);
         info_x -= bmp_string_width(sf, sbuf);
         bmp_printf(sf, info_x,
                    y + (VON_BAR_H - fontspec_font(sf)->height) / 2,
@@ -257,10 +278,10 @@ int videoos_hud_native_redraw(int top, int bottom)
     return 0;
 }
 
-void videoos_hud_native_write_speed_update(int speed_x100, int fits)
+void videoos_hud_native_write_speed_update(int speed_x100, int color)
 {
     (void)speed_x100;
-    (void)fits;
+    (void)color;
 }
 
 void videoos_hud_native_audio_tick(void)

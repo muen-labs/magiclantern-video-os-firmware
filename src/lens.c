@@ -3064,7 +3064,19 @@ LVINFO_UPDATE_FUNC(tv_update)
     }
     else if (is_movie_mode())
     {
-        snprintf(buffer, sizeof(buffer), "%s", lens_format_shutter_reciprocal(get_current_shutter_reciprocal_x1000(), 2));
+        int shutter_x1000;
+        #if defined(CONFIG_EOSM) && defined(FEATURE_SHUTTER_FINE_TUNING)
+        {
+            extern int shutter_finetune_get_adjusted_timer(void);
+            int us = get_shutter_speed_us_from_timer(shutter_finetune_get_adjusted_timer());
+            shutter_x1000 = us > 0
+                ? (int)((1000000000LL + us / 2) / us)
+                : get_current_shutter_reciprocal_x1000();
+        }
+        #else
+        shutter_x1000 = get_current_shutter_reciprocal_x1000();
+        #endif
+        snprintf(buffer, sizeof(buffer), "%s", lens_format_shutter_reciprocal(shutter_x1000, 2));
     }
     else if (lens_info.raw_shutter)
     {
@@ -3245,11 +3257,11 @@ static LVINFO_UPDATE_FUNC(af_mf_update)
 static LVINFO_UPDATE_FUNC(batt_update)
 {
     item->height = 30;
-
     #ifdef CONFIG_BATTERY_INFO
     item->width = 70;
     #else
-    item->width = 20;
+    /* No exact percentage on this camera: horizontal icon + fill only. */
+    item->width = 30;
     #endif
     item->custom_drawing = 1;
     
@@ -3257,7 +3269,7 @@ static LVINFO_UPDATE_FUNC(batt_update)
     {
         int xr = item->x - item->width/2;
         int y_origin = item->y;
-        xr += 4;
+        xr += 2;
 
         #ifdef CONFIG_BATTERY_INFO
         int bat = GetBatteryLevel();
@@ -3270,15 +3282,26 @@ static LVINFO_UPDATE_FUNC(batt_update)
             battery_level_bars == 1 ? COLOR_YELLOW : 
             COLOR_WHITE;
 
+        /* Horizontal battery: body 24x14, terminal on the right.  Fill goes
+         * left to right.  Percentage text is shown only on cameras that
+         * report an exact battery percentage (CONFIG_BATTERY_INFO). */
+        int bx = xr - 2;
+        int by = y_origin + (30 - 14) / 2;
+        int fill_w = bat * 20 / 100;
+        if (fill_w < 0) fill_w = 0;
+        if (fill_w > 20) fill_w = 20;
+
+        bmp_fill(col, bx + 24, by + 4, 3, 6);
+        bmp_draw_rect(col, bx, by, 24, 14);
+        bmp_draw_rect(col, bx + 1, by + 1, 22, 12);
+        if (fill_w > 0)
+            bmp_fill(col, bx + 2, by + 2, fill_w, 10);
+
         #ifdef CONFIG_BATTERY_INFO
-        bmp_printf(SHADOW_FONT(FONT(FONT_MED, col, item->color_bg)), xr+16, y_origin + 30 - font_med.height, "%d%%", bat);
+        bmp_printf(SHADOW_FONT(FONT(FONT_MED, col, item->color_bg)),
+                   xr + 30, y_origin + (30 - font_med.height) / 2,
+                   "%d%%", bat);
         #endif
-        
-        bat = bat * 20 / 100;
-        bmp_fill(col, xr+2, y_origin-3, 8, 3);
-        bmp_draw_rect(col, xr-2, y_origin, 16, 27);
-        bmp_draw_rect(col, xr-1, y_origin + 1, 14, 25);
-        bmp_fill(col, xr+2, y_origin + 23 - bat, 8, bat);
     }
 }
 

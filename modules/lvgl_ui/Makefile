@@ -115,6 +115,7 @@ LVGL_UI_ARM_SRCS = $(LVGL_DIR)/src/draw/sw/blend/lv_draw_sw_blend.c \
                    $(LVGL_DIR)/src/draw/sw/blend/lv_draw_sw_blend_to_l8.c \
                    $(LVGL_DIR)/src/draw/sw/lv_draw_sw_letter.c \
                    $(LVGL_DIR)/src/draw/sw/lv_draw_sw_fill.c \
+                   $(LVGL_DIR)/src/draw/sw/lv_draw_sw_border.c \
                    $(LVGL_DIR)/src/draw/lv_draw_label.c
 LVGL_UI_ARM_OBJS = $(patsubst $(LVGL_DIR)/%.c,$(BUILD_DIR)/lvgl/%.o,$(LVGL_UI_ARM_SRCS)) \
                    $(BUILD_DIR)/lvgl_port.o $(BUILD_DIR)/lvgl_font.o

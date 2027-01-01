@@ -649,6 +649,10 @@ struct audio_level *get_audio_levels(void);
  * of four pixels; the header uses x=4, width=160. */
 void audio_draw_hud_meters(int x, int y, unsigned width);
 
+/* Compact two-row L/R meter with labels and white/yellow/red levels.
+ * x/y is the top-left corner; width includes the 10 px label area. */
+void audio_draw_compact_meters(int x, int y, int width);
+
 //horiz shift of audio meters to allow for label and numerical dB readout
 #define AUDIO_METER_OFFSET 20
 

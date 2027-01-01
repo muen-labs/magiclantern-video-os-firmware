@@ -2288,10 +2288,14 @@ static void mlp_dec_stop(void)
 
 static void mlv_play_diag(const char *line)
 {
+#ifdef MLV_PLAY_DIAG_LOG
     FILE *f = FIO_CreateFileOrAppend("ML/LOGS/MLV_PLAY.LOG");
     if (!f) return;
     FIO_WriteFile(f, (void *) line, (uint32_t) strlen(line));
     FIO_CloseFile(f);
+#else
+    (void)line;
+#endif
 }
 
 extern int GetFreeMemForMalloc(void);

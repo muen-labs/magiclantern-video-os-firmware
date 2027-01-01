@@ -4596,54 +4596,87 @@ void menu_entry_select(
 }
 
 /* Touch helpers for the renderer.  The tapped entry pointer is the one the
- * renderer last drew; verify it still belongs to the current menu before
- * changing the selection. */
+ * renderer last drew; verify it still belongs to the current menu under
+ * menu_sem before changing the selection. */
+EXCLUDES(menu_sem)
 int menu_touch_activate(struct menu_entry *entry)
 {
     if (!entry) return 0;
+    take_semaphore(menu_sem, 0);
     struct menu *menu = get_current_menu_or_submenu();
-    if (!menu) return 0;
     int found = 0;
-    for (struct menu_entry *e = menu->children; e; e = e->next)
+    if (menu)
     {
-        if (e == entry)
+        for (struct menu_entry *e = menu->children; e; e = e->next)
         {
-            found = 1;
-            break;
+            if (e == entry)
+            {
+                found = 1;
+                break;
+            }
         }
     }
     if (!found || !menu_entry_is_visible(entry))
+    {
+        give_semaphore(menu_sem);
         return 0;
+    }
     for (struct menu_entry *e = menu->children; e; e = e->next)
         e->selected = (e == entry);
+    give_semaphore(menu_sem);
+
     menu_entry_select(menu, 3);
     menu_set_dirty();
     return 1;
 }
 
+EXCLUDES(menu_sem)
 int menu_touch_choose(struct menu_entry *entry, int choice_index)
 {
     if (!entry) return 0;
+    take_semaphore(menu_sem, 0);
     struct menu *menu = get_current_menu_or_submenu();
-    if (!menu) return 0;
     int found = 0;
-    for (struct menu_entry *e = menu->children; e; e = e->next)
+    if (menu)
     {
-        if (e == entry)
+        for (struct menu_entry *e = menu->children; e; e = e->next)
         {
-            found = 1;
-            break;
+            if (e == entry)
+            {
+                found = 1;
+                break;
+            }
         }
     }
-    if (!found) return 0;
+    if (!found)
+    {
+        give_semaphore(menu_sem);
+        return 0;
+    }
 
     int selected = 0;
     int count = menu_get_entry_choices(entry, &selected);
     if (count <= 0 || choice_index < 0 || choice_index >= count)
+    {
+        give_semaphore(menu_sem);
         return 0;
+    }
 
     for (struct menu_entry *e = menu->children; e; e = e->next)
         e->selected = (e == entry);
+
+    /* Fast path for standard choice variables without a custom select callback. */
+    if (!entry->select && IS_ML_PTR(entry->priv) && entry->choices)
+    {
+        *(int *)(entry->priv) = entry->min + choice_index;
+        config_dirty = 1;
+        mod_menu_dirty = 1;
+        edit_mode = 0;
+        give_semaphore(menu_sem);
+        menu_set_dirty();
+        return 1;
+    }
+    give_semaphore(menu_sem);
 
     int guard = 0;
     while (selected != choice_index && guard++ < 128)
@@ -7299,12 +7332,14 @@ int menu_set_str_value_from_script(const char* name, const char* entry_name, cha
     /* if the menu item has multiple choices defined, it's easy */
     if (IS_ML_PTR(entry->priv) && entry->choices)
     {
-        for (int i = entry->min; i < entry->max; i++)
+        for (int i = entry->min; i <= entry->max; i++)
         {
             if (streq(value, pickbox_string(entry, i)))
             {
                 printf("menu.set('%s', '%s'): pickbox entry #%d\n", entry_name, value, i);
                 *(int*)(entry->priv) = i;
+                config_dirty = 1;
+                mod_menu_dirty = 1;
                 return 1;
             }
         }
@@ -7506,6 +7541,8 @@ int menu_set_value_from_script(const char* name, const char* entry_name, int val
         }
 
         *(int*)(entry->priv) = value;
+        config_dirty = 1;
+        mod_menu_dirty = 1;
         return 1; // success!
     }
     else // unknown

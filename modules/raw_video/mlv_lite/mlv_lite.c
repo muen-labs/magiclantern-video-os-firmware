@@ -925,16 +925,29 @@ static MENU_UPDATE_FUNC(write_speed_update)
     }
 }
 
-/* Feed the native Video OS header the same estimate and fit result shown
- * by MLV Lite's RAW-video menu.  Called from polling so it follows FPS,
- * resolution and data-format changes while shooting. */
+static int update_status(char * buffer, int buffer_size);
+
+/* Feed the native Video OS header.  In standby it shows the same required
+ * write-rate estimate as MLV Lite's RAW-video menu (green when it fits the
+ * measured card speed, amber when not).  While recording it matches upstream
+ * MLV Lite's on-screen indicator: the actual measured card write speed and
+ * update_status()'s status colour (green continuous, orange warning, dark
+ * red critical, yellow preparing, blue pre-record). */
 static void videoos_hud_publish_write_speed(void)
 {
     int fps = fps_get_current_x1000();
     if (fps == 0) return;
     int speed = (res_x * res_y * BPP/8 / 1024) * fps / 1024
         * get_estimated_compression_ratio() / 100 / 10;
-    videoos_hud_native_write_speed_update(speed, speed < measured_write_speed);
+    int color = (speed < measured_write_speed) ? COLOR_GREEN1 : COLOR_ORANGE;
+    if (RAW_IS_RECORDING && !buffer_full && writing_time[0])
+    {
+        char status[24];
+        color = update_status(status, sizeof(status));
+        if (measured_write_speed > 0)
+            speed = measured_write_speed;
+    }
+    videoos_hud_native_write_speed_update(speed, color);
 }
 
 /* for lossless compression: on recording start/stop, in standby
