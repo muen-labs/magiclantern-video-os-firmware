@@ -55,6 +55,17 @@ static const struct mlpe_fp_entry mlpr_fp_700d[] = {
     { 0xFF2C6B9C,      0xE92D47F0, 0x9FDE9109 },   /* CreateResLockEntry */
 };
 
+/* Canon EOS 70D 1.1.2 */
+static const struct mlpe_fp_entry mlpr_fp_70d[] = {
+    { 0xFF435428,      0xE92D40F0, 0xD1A9FBBF },   /* ResizeYuv sync entry */
+    { 0xFF434580,      0xE92D40F8, 0x904DCCCF },   /* SetParameterResizeYuv */
+    { 0xFF434E5C,      0xE92D40F8, 0x1DCC9BA8 },   /* RequestResizeYuv */
+    { 0xFF4351F0,      0xE92D4038, 0x74ED0CF8 },   /* finish / release */
+    { 0xFF2C0D38,      0xE92D41FC, 0x562CB6BD },   /* resource lock (async) */
+    { 0xFF2C0B00,      0xE92D47FC, 0x27548E69 },   /* UnLockEngineResources */
+    { 0xFF2C049C,      0xE92D47F0, 0xF65FD0B7 },   /* CreateResLockEntry */
+};
+
 struct mlpr_cam_profile
 {
     uint32_t drv;
@@ -82,6 +93,14 @@ static const struct mlpr_cam_profile mlpr_cam_700d =
     .unlock = 0xFF2C7208, .res_list = 0xFF9001F0, .res_count = 23,
     .res_list_fnv = 0x6942C6BB,
     .fp = mlpr_fp_700d, .fp_count = COUNT(mlpr_fp_700d),
+};
+
+static const struct mlpr_cam_profile mlpr_cam_70d =
+{
+    .drv = 0x9C83C, .sync = 0xFF435428, .async_lock = 0xFF2C0D38,
+    .unlock = 0xFF2C0B00, .res_list = 0xFFBE0B90, .res_count = 25,
+    .res_list_fnv = 0x80D8DC4E,
+    .fp = mlpr_fp_70d, .fp_count = COUNT(mlpr_fp_70d),
 };
 
 static const struct mlpr_cam_profile *mlpr_cam = NULL;
@@ -118,6 +137,7 @@ static int mlpr_init(void)
     }
     if (is_camera("EOSM", "2.0.2")) mlpr_cam = &mlpr_cam_eosm;
     else if (is_camera("700D", "1.1.5")) mlpr_cam = &mlpr_cam_700d;
+    else if (is_camera("70D", "1.1.2")) mlpr_cam = &mlpr_cam_70d;
     else mlpr_cam = NULL;
     if (!mlpr_cam) { mlpr_disable(); return 0; }
     for (uint32_t i = 0; i < mlpr_cam->fp_count; i++)

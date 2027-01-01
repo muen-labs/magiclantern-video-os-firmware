@@ -63,6 +63,14 @@ static const struct mlpe_fp_entry mlpd_fp_700d[] = {
     { 0xFF12F1C0,    0xE92D40F8, 0xC339A64B },   /* AsyncEnableImagePhysicalScreenParameter */
 };
 
+/* Canon EOS 70D 1.1.2 */
+static const struct mlpe_fp_entry mlpd_fp_70d[] = {
+    { 0xFF13AF14,    0xE92D4030, 0x5486EC60 },   /* SetImageVramParameter */
+    { 0xFF13AD74,    0xE92D4FF8, 0x53AD93F6 },   /* posts event 26 */
+    { 0xFF134504,    0xE92D43F0, 0x92846095 },   /* event 26 handler */
+    { 0xFF13B040,    0xE92D40F8, 0x66DA18DF },   /* AsyncEnableImagePhysicalScreenParameter */
+};
+
 static const struct mlpd_cam_profile mlpd_cam_eosm = {
     .disp_addr = 0x3E650 + 0x118,
     .set_vram = 0xFF12FC54,
@@ -77,6 +85,14 @@ static const struct mlpd_cam_profile mlpd_cam_700d = {
     .enable = 0xFF12F1C0,
     .fp = mlpd_fp_700d,
     .fp_count = COUNT(mlpd_fp_700d),
+};
+
+static const struct mlpd_cam_profile mlpd_cam_70d = {
+    .disp_addr = 0x7B3EC + 0xEC,
+    .set_vram = 0xFF13AF14,
+    .enable = 0xFF13B040,
+    .fp = mlpd_fp_70d,
+    .fp_count = COUNT(mlpd_fp_70d),
 };
 
 static const struct mlpd_cam_profile *mlpd_cam = NULL;
@@ -151,6 +167,7 @@ static int mlpd_init(int w, int h)
     if (mlpd.ok) return mlpd.ok > 0 && mlpd.w == w && mlpd.h == h;
     if (is_camera("EOSM", "2.0.2")) mlpd_cam = &mlpd_cam_eosm;
     else if (is_camera("700D", "1.1.5")) mlpd_cam = &mlpd_cam_700d;
+    else if (is_camera("70D", "1.1.2")) mlpd_cam = &mlpd_cam_70d;
     else mlpd_cam = NULL;
     if (!mlpd_cam) { mlpd_disable(); return 0; }
     for (uint32_t i = 0; i < mlpd_cam->fp_count; i++)
