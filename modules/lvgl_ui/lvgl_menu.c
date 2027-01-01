@@ -1520,6 +1520,9 @@ static int lvgl_ui_key(enum menu_renderer_key key)
     if (canon_menu_is_active(&state))
     {
         close_focused = 0;
+        /* Video OS Canon-style menu treats physical Q as Back/close. */
+        if (key == MENU_RENDERER_KEY_Q)
+            key = MENU_RENDERER_KEY_BACK;
         return canon_menu_key(key);
     }
 
@@ -1530,7 +1533,8 @@ static int lvgl_ui_key(enum menu_renderer_key key)
             close_focused = 0;
             gui_stop_menu();
         }
-        else if (key == MENU_RENDERER_KEY_BACK || key == MENU_RENDERER_KEY_DOWN ||
+        else if (key == MENU_RENDERER_KEY_BACK || key == MENU_RENDERER_KEY_Q ||
+                 key == MENU_RENDERER_KEY_DOWN ||
                  key == MENU_RENDERER_KEY_LEFT || key == MENU_RENDERER_KEY_RIGHT)
         {
             close_focused = 0; // back to the unchanged row selection
@@ -1552,6 +1556,10 @@ static int lvgl_ui_key(enum menu_renderer_key key)
         close_focused = 1;
         return 1;
     }
+
+    /* Physical Q = ML's Q action in the simplified ML settings menu. */
+    if (key == MENU_RENDERER_KEY_Q)
+        return 0;
 
     /*
      * The 70D touchscreen maps a tap to Q/back; renderer hit-testing is

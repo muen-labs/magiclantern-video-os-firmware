@@ -5598,8 +5598,19 @@ handle_ml_menu_keys(struct event * event)
                 renderer_key = MENU_RENDERER_KEY_SET;
                 break;
             case BGMT_Q:
+                /* Physical Q = ML's Q action (open submenu / leave submenu /
+                 * exit edit).  The touchscreen fallback uses
+                 * fake_simple_button(BGMT_Q) -> keep that as Back so a
+                 * trailing touch still closes the top-level settings UI. */
+                renderer_key = IS_FAKE(event) ? MENU_RENDERER_KEY_BACK : MENU_RENDERER_KEY_Q;
+                break;
             case BGMT_PLAY:
+#if defined(CONFIG_EOSM)
+                /* EOS M has no Q button: PLAY is its Q action (existing EOS M fix). */
+                renderer_key = MENU_RENDERER_KEY_Q;
+#else
                 renderer_key = MENU_RENDERER_KEY_BACK;
+#endif
                 break;
             default:
                 break;

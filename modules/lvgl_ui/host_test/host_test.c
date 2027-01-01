@@ -1063,6 +1063,17 @@ int main(int argc, char **argv)
             failures++;
         }
     }
+    // Q is ML's Q action (not Back): it must fall through to ML without closing.
+    set_view(m_expo, NULL, 0);
+    {
+        int stops = gui_stop_menu_calls;
+        if (renderer->key(MENU_RENDERER_KEY_Q) != 0 ||
+            gui_stop_menu_calls != stops)
+        {
+            printf("FAIL: simplified ML menu Q did not pass through to ML Q action\n");
+            failures++;
+        }
+    }
     // D-pad close access in the simplified LVGL menu: Up on the first row
     // focuses the top-right X; SET closes. Back/Down return to the list.
     set_view(m_expo, NULL, 0);

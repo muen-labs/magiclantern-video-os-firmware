@@ -473,6 +473,7 @@ enum menu_renderer_key
     MENU_RENDERER_KEY_DOWN,
     MENU_RENDERER_KEY_SET,
     MENU_RENDERER_KEY_BACK,
+    MENU_RENDERER_KEY_Q,   /* physical Q = ML's Q action (submenu on / back) */
 };
 
 struct menu_renderer
