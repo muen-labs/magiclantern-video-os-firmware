@@ -12,6 +12,8 @@ extern int gui_state;
 extern int file_number;
 
 int beep_playing = 0;
+#define BEEP_PLAYING_LOAD()     (*(volatile int *)&beep_playing)
+#define BEEP_PLAYING_STORE(val) (*(volatile int *)&beep_playing = (val))
 
 #ifdef CONFIG_BEEP
 
@@ -86,6 +88,75 @@ static int is_safe_to_beep()
     
     /* no restrictions */
     return 1;
+}
+
+/*
+ * Native Canon touchscreen sound-effect engine (./SoundDevice/TouchSound.c,
+ * AudioSEPlay / AudioSEStop).  Plays Canon's pre-baked ROM RIFF WAV UI click
+ * asynchronously through Canon's TouchSound state machine, which checks the
+ * SoundDev busy state before touching the codec and uses no ML heap or DMA
+ * buffers.
+ *
+ * Verified ROM entry points & prologues:
+ *   - EOS 700D 1.1.5: AudioSEPlay 0xFF338864, AudioSEStop 0xFF338834.
+ *                     Stock PlayClickSound (0xFF1331BC) calls AudioSEPlay(0),
+ *                     selecting the SE[0] UI click WAV.
+ *   - EOS M 2.0.2: AudioSEPlay 0xFF339DF4, AudioSEStop 0xFF339DC4.
+ *   - EOS 70D 1.1.2: AudioSEPlay 0xFF33E7C0, AudioSEStop 0xFF33E790.
+ */
+static int (*canon_audio_se_play)(int, void *, void *) = NULL;
+static int canon_se_mode = 0; /* 0 unchecked, -1 unavailable, >0 supported */
+extern int is_camera(const char *model, const char *version);
+
+static int canon_touch_se_available(void)
+{
+    if (canon_se_mode != 0)
+        return canon_se_mode > 0;
+
+    uint32_t play_addr = 0;
+    uint32_t stop_addr = 0;
+    int mode = -1;
+    if (is_camera("700D", "1.1.5"))
+    {
+        play_addr = 0xFF338864;
+        stop_addr = 0xFF338834;
+        mode = 1;
+    }
+    else if (is_camera("EOSM", "2.0.2"))
+    {
+        play_addr = 0xFF339DF4;
+        stop_addr = 0xFF339DC4;
+        mode = 2;
+    }
+    else if (is_camera("70D", "1.1.2"))
+    {
+        play_addr = 0xFF33E7C0;
+        stop_addr = 0xFF33E790;
+        mode = 3;
+    }
+
+    if (mode > 0 &&
+        MEM(play_addr) == 0xE92D47FF && MEM(play_addr + 4) == 0xE1A05000 &&
+        MEM(stop_addr) == 0xE92D4070 && MEM(stop_addr + 4) == 0xE1A04000)
+    {
+        canon_audio_se_play = (int (*)(int, void *, void *))play_addr;
+        canon_se_mode = mode;
+        return 1;
+    }
+
+    canon_se_mode = -1;
+    return 0;
+}
+
+static int canon_play_touch_se(void)
+{
+    if (RECORDING || audio_recording)
+        return 0;
+    if (!canon_touch_se_available())
+        return 0;
+    /* All supported bodies' stock PlayClickSound calls AudioSEPlay(0,0,0):
+     * SE[0] is Canon's normal UI click WAV. */
+    return canon_audio_se_play(0, 0, 0) == 0;
 }
 
 static void asif_stopped_cbr()
@@ -244,7 +315,7 @@ static void wav_playsmall(char* filename)
     info_led_on();
     normalize_audio(data, data_size);
     play_beep_ex(data, data_size, sample_rate);
-    while (beep_playing) msleep(100);
+    while (BEEP_PLAYING_LOAD()) msleep(100);
     info_led_off();
     
 end:
@@ -399,7 +470,7 @@ static void audio_stop_playback()
     {
         info_led_on();
         beep_playing = 2; // the CBR will stop the playback and close the file properly
-        while (beep_playing) msleep(100);
+        while (BEEP_PLAYING_LOAD()) msleep(100);
         ASSERT(file == NULL);
     }
     else // simple beep, just stop it 
@@ -640,7 +711,10 @@ void unsafe_beep()
         return;
     }
 
-    while (beep_playing) msleep(20);
+    /* Never block gui_main_task waiting for a previous beep; drop an
+     * overlapping short feedback beep instead. */
+    if (BEEP_PLAYING_LOAD())
+        return;
 
     #ifdef FEATURE_WAV_RECORDING
     if (audio_recording) return;
@@ -664,7 +738,7 @@ void beep_times(int times)
         return;
     }
 
-    while (beep_playing) msleep(20);
+    while (BEEP_PLAYING_LOAD()) msleep(20);
 
     times = COERCE(times, 1, 100);
 
@@ -676,6 +750,21 @@ void beep_times(int times)
 
 void beep()
 {
+    if (!beep_enabled)
+    {
+        info_led_blink(1, 50, 50);
+        return;
+    }
+
+    /* Prefer Canon's stock native click (asynchronous, safe around the
+     * codec).  If the TouchSound engine declines because the audio device
+     * is busy, fall back to ML's own ASIF tone path. */
+    if (canon_touch_se_available())
+    {
+        if (canon_play_touch_se())
+            return;
+    }
+
     if (!is_safe_to_beep())
         return;
     
@@ -691,7 +780,7 @@ void beep_custom(int duration, int frequency, int wait)
     }
 
     if (wait)
-        while (beep_playing) msleep(20);
+        while (BEEP_PLAYING_LOAD()) msleep(20);
     
     beep_type = BEEP_CUSTOM_LEN_FREQ;
     beep_custom_duration = duration;
@@ -701,7 +790,7 @@ void beep_custom(int duration, int frequency, int wait)
     if (wait)
     {
         msleep(50);
-        while (beep_playing) msleep(20);
+        while (BEEP_PLAYING_LOAD()) msleep(20);
     }
 }
 
@@ -767,7 +856,7 @@ static void beep_task()
             if (!beep_buf) continue; // give up
             generate_beep_tone(beep_buf, N, beep_freq_values[beep_freq_idx], beep_wavetype);
             play_beep(beep_buf, N);
-            while (beep_playing) msleep(100);
+            while (BEEP_PLAYING_LOAD()) msleep(100);
             free(beep_buf);
             info_led_off();
         }
@@ -778,7 +867,7 @@ static void beep_task()
             if (!beep_buf) continue; // give up
             generate_beep_tone(beep_buf, 5000, beep_freq_values[beep_freq_idx], beep_wavetype);
             play_beep(beep_buf, 5000);
-            while (beep_playing) msleep(20);
+            while (BEEP_PLAYING_LOAD()) msleep(20);
             free(beep_buf);
         }
         else if (beep_type == BEEP_CUSTOM_LEN_FREQ)
@@ -788,7 +877,7 @@ static void beep_task()
             if (!beep_buf) continue; // give up
             generate_beep_tone(beep_buf, N, beep_custom_frequency, 0);
             play_beep(beep_buf, N);
-            while (beep_playing) msleep(20);
+            while (BEEP_PLAYING_LOAD()) msleep(20);
             free(beep_buf);
         }
         else if (beep_type > 0) // N beeps
@@ -802,13 +891,13 @@ static void beep_task()
             for (int i = 0; i < times/10; i++)
             {
                 play_beep(beep_buf, 10000);
-                while (beep_playing) msleep(100);
+                while (BEEP_PLAYING_LOAD()) msleep(100);
                 msleep(500);
             }
             for (int i = 0; i < times%10; i++)
             {
                 play_beep(beep_buf, 3000);
-                while (beep_playing) msleep(20);
+                while (BEEP_PLAYING_LOAD()) msleep(20);
                 msleep(120);
             }
             

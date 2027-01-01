@@ -119,7 +119,7 @@ def main():
     # (20px normal rows and 24px low-resolution rows; 28px close glyph).
     symbols = list(SYMBOLS)
     japanese_chars = os.path.join(os.path.dirname(__file__), 'japanese-chars.txt')
-    if size in (18, 20, 22, 24, 28) and os.path.exists(japanese_chars):
+    if not os.environ.get('LVGL_UI_NO_JP') and size in (18, 20, 22, 24, 28) and os.path.exists(japanese_chars):
         with open(japanese_chars, encoding='utf-8') as f:
             for line in f:
                 symbols += [ord(ch) for ch in line.strip() if ord(ch) > 0x7f]

@@ -224,9 +224,9 @@ db_peak_to_color(
                  )
 {
     if( db < -25 )
-        return 11; // dark blue
+        return COLOR_WHITE;
     if( db < -12 )
-        return 11; // dark blue
+        return COLOR_WHITE;
     if( db < -3 )
         return 15; // bright yellow
     return 0x08; // bright red
@@ -346,6 +346,46 @@ static int audio_meter_x = INT_MIN;
 static int audio_meter_y = INT_MIN;
 static int audio_meter_width = INT_MIN;
 
+static uint8_t compact_meter_color(int db)
+{
+    if (db >= -3) return COLOR_RED;
+    if (db >= -12) return COLOR_YELLOW;
+    return COLOR_WHITE;
+}
+
+/* Compact Olympus-style stereo meter: L/R labels plus two thin horizontal
+ * bars, stacked (L on top, R below).  White below -12 dB, yellow up to
+ * -3 dB, red near 0 dB.  No dB readout or tick marks. */
+void audio_draw_compact_meters(int x, int y, int width)
+{
+    int label_w = 10;
+    int bx = x + label_w;
+    int bw = width - label_w;
+    /* Clear the whole meter area (including the L/R label column) every
+     * frame so moving bars/peak ticks cannot leave trails or flicker around
+     * the labels. */
+    bmp_fill(COLOR_BLACK, x, y, width, 24);
+    for (int ch = 0; ch < 2; ch++)
+    {
+        int db = audio_level_to_db(audio_levels[ch].peak_fast);
+        int peak = audio_level_to_db(audio_levels[ch].peak);
+        int len = ((bw + db * bw / 40) / 4) * 4;
+        int plen = ((bw + peak * bw / 40) / 4) * 4;
+        if (len < 0) len = 0;
+        if (len > bw) len = bw;
+        if (plen < 0) plen = 0;
+        if (plen > bw) plen = bw;
+
+        int by = y + 4 + ch * 12;
+        bmp_printf(FONT(FONT_SMALL, COLOR_WHITE, COLOR_BLACK),
+                   x, y + 1 + ch * 12, "%s", ch ? "R" : "L");
+        if (len > 0)
+            bmp_fill(compact_meter_color(db), bx, by, len, 4);
+        if (plen > len + 2 && plen <= bw)
+            bmp_fill(compact_meter_color(peak), bx + plen - 2, by, 2, 4);
+    }
+}
+
 static int audio_meters_are_drawn_common()
 {
 #ifdef FEATURE_AUDIO_METERS
@@ -383,9 +423,12 @@ static void draw_meters(void)
     
     if (menu_active_and_not_hidden()) /* not managed by LV info bars; show the meters in the help bar */
     {
-        x0 = 0;
-        y0 = 457;
-        width = 640;    /* can be full-screen */
+        draw_meter( 0, 457, 10, &audio_levels[0], left_label, 640, 0);
+        draw_ticks( 0, 457 + 10, 2, 640);
+#if !(defined(CONFIG_500D) || defined(CONFIG_1100D))         // mono mic on 500d and 1100d
+        draw_meter( 0, 457 + 12, 10, &audio_levels[1], right_label, 640, 0);
+#endif
+        return;
     }
     
     if (x0 == INT_MIN || y0 == INT_MIN || width == INT_MIN)
@@ -394,11 +437,7 @@ static void draw_meters(void)
         return;
     }
     
-    draw_meter( x0, y0 + 0, 10, &audio_levels[0], left_label, width, 0);
-    draw_ticks( x0, y0 + 10, 2, width);
-#if !(defined(CONFIG_500D) || defined(CONFIG_1100D))         // mono mic on 500d and 1100d
-    draw_meter( x0, y0 + 12, 10, &audio_levels[1], right_label, width, 0);
-#endif
+    audio_draw_compact_meters(x0, y0, width);
 
         if (gui_menu_shown() && alc_enable)
         {
@@ -417,14 +456,13 @@ static LVINFO_UPDATE_FUNC(audio_meter_update)
      * but for quick refreshes we have a different task that redraws just the meters, not the entire bar */
     if (audio_meters_are_drawn())
     {
-        /* if it's alone, draw it big; if not, draw it smaller */
-        int is_big = fontspec_width(item->fontspec) >= fontspec_width(FONT_MED_LARGE);
-        int label_width = AUDIO_METER_OFFSET*4;
-        item->width = MIN((is_big ? 720 : 360) / 40 * 40, 720-item->x);
-        
+        /* Compact two-row L/R meter: 168 x 24 px including labels. */
+        item->height = 24;
+        item->width = 168;
+
         audio_meter_x = item->x - item->width/2;
         audio_meter_y = item->y;
-        audio_meter_width = item->width - label_width;
+        audio_meter_width = item->width;
         item->custom_drawing = 1;
         
         if (can_draw)
