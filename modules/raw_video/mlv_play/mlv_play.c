@@ -52,6 +52,7 @@
 #include "mlp_engine.h"
 #include "mlp_resize.h"
 #include "mlp_dbuf.h"
+#include "mlp_ttj_70d.h"
 
 /* uncomment for live debug messages */
 
@@ -1607,6 +1608,26 @@ static int mlp_render(frame_buf_t *buffer)
     int fast_color = mlv_play_fast_color && !gray && bpp != 16 &&
                      mlp_geo.all_valid && mlp_geo.half_ok;
 
+    /* write to double-buffered backbuffer on 70D 1.1.2 when enabled */
+    uint8_t *out_vram = vram->vram;
+    int use_dbuf = 0;
+    uint32_t *dbuf_key = NULL;
+    if (is_camera("70D", "1.1.2") && mlv_play_dbuf && mlpd.ok >= 0)
+    {
+        uint8_t *back = mlpd_back(vram->vram, width, height, &dbuf_key);
+        if (back)
+        {
+            out_vram = back;
+            use_dbuf = 1;
+            uint32_t layout = (width << 16) ^ (height << 8) ^ y1 ^ (y2 << 12);
+            if (*dbuf_key != layout)
+            {
+                memset(out_vram, 0, pitch * height);
+                *dbuf_key = layout;
+            }
+        }
+    }
+
     if (fast_color)
     {
         /* one colour cell for a 2x2 block: compute every other display word and
@@ -1620,11 +1641,11 @@ static int mlp_render(frame_buf_t *buffer)
             }
             const uint16_t *row0 = (const uint16_t *)(src + yr * row_bytes);
             const uint16_t *row1 = (const uint16_t *)(src + (yr + 1) * row_bytes);
-            uint32_t *dst = (uint32_t *)(vram->vram + y * pitch);
+            uint32_t *dst = (uint32_t *)(out_vram + y * pitch);
             mlp_render_line_packed_fast_dup(dst, row0, row1, mlp_cols, words / 2, bpp, &mlp_lut);
             if (y + 1 < y2)
             {
-                memcpy(vram->vram + (y + 1) * pitch, dst, pitch);
+                memcpy(out_vram + (y + 1) * pitch, dst, pitch);
             }
         }
     }
@@ -1639,12 +1660,16 @@ static int mlp_render(frame_buf_t *buffer)
             }
             const uint16_t *row0 = (const uint16_t *)(src + yr * row_bytes);
             const uint16_t *row1 = (const uint16_t *)(src + (yr + 1) * row_bytes);
-            mlp_render_line((uint32_t *)(vram->vram + y * pitch), row0, row1, mlp_cols, words, bpp, &mlp_lut, gray);
+            mlp_render_line((uint32_t *)(out_vram + y * pitch), row0, row1, mlp_cols, words, bpp, &mlp_lut, gray);
         }
     }
 
     /* write the YUV lines out for the display DMA */
     sync_caches();
+    if (use_dbuf)
+    {
+        mlpd_flip();
+    }
     return 1;
 }
 
@@ -1854,10 +1879,12 @@ static void mlv_play_render_frame(frame_buf_t *buffer)
 
         if (!engine_done)
         {
-            mlpd_stop();
+            if (!(is_camera("70D", "1.1.2") && mlv_play_dbuf && mlpd.ok >= 0))
+                mlpd_stop();
             if (!mlp_render(buffer))
             {
                 /* Old path (14-bit only). */
+                mlpd_stop();
                 raw_preview_fast_ex((void*)-1,(void*)-1,-1,-1,mlv_play_quality);
             }
         }

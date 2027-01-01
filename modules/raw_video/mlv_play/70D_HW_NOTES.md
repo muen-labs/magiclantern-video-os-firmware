@@ -3,14 +3,11 @@
 All addresses and fingerprints below were verified offline against `ROM1.BIN`
 (`MAIN_FIRMWARE_ADDR = 0xFF0C0000`, base `0xFF000000`, 16 MB).
 
-## 1. Status
-- **Ported & compiled cleanly** (not yet enabled on the working parity card):
-  - `mlp_dbuf.h` — double-buffered LCD output (`mlpd_cam_70d`)
-  - `mlp_resize.h` — HW YUV422 resizer (`mlpr_cam_70d`)
-- **Statically decoded** (ready for a dedicated 70D `mlpe` backend prototype):
-  - `TwoInTwoOutJpegPath` (`TTJ`) — full 4-call sequence, `args` layout, RAM table addresses, and EDMAC IDs
-  - `TwoInOneOutDevelopPath` (`TOD`) — core entry points located (`0xFF7A5300..0xFF7A5DC0`)
-- **Current card state:** Confirmed-working no-HW parity build (`mlv_play.mo` `f6d1a8f5...`, `play.engine = 0`, `play.hw_resize = 0`, `play.dbuf3 = 0`).
+## 1. Status (Verified on Real 70D 1.1.2 Hardware)
+- **18 / 18 ROM fingerprints:** `[OK]` (`TTJ_DRY.LOG`)
+- **`ResizeYuv` (`mlp_resize.h`):** **proven working, bit-exact (`691,200 / 691,200` B), `3.09 ms`** (`RSZ_TEST.LOG`: `top=0xC040C040 mid=0x60C060C0 bot=0x60C060C0`)
+- **`mlp_dbuf` (`mlp_dbuf.h`):** **proven working in real `mlv_play` playback** (CPU `mlp_render` → `mlpd_back()` → `sync_caches()` → `mlpd_flip()`, deployed `mlv_play.mo` `08618ab8...`, confirmed fine on camera)
+- **`TwoInTwoOutJpegPath` (`mlp_ttj_70d.h`):** prototype compiled cleanly (`-Wall -Wextra -Werror`). On camera (`CRASH02.LOG`), `TTJ` passed `0xFF42CE00` → `0xFF42DBB8` → `0xFF42D518` (`TTJ_START`) and hit `ASSERT: IsSuiteSignature(hSuite)` at `PackMem.c:1115` via `0xFF42D894 -> 0xFF641C68 -> 0xBD8C`, proving `WR1` (`args+0x88`) expects a Canon `PackMem` Suite handle rather than a raw `fio_malloc` pointer. Next step: inspect `0xFF42D894` statically to disable `WR1` (YUV422-only on `WR2` / EDMAC `0x14`) or wrap a `PackMem` suite.
 
 ---
 
