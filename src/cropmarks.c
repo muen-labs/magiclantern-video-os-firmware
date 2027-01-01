@@ -549,8 +549,14 @@ static void FAST default_movie_cropmarks()
             {
                 /* default cropmarks are black */
                 /* border pixels should be brighter, to be visible in dark */
+#ifdef CONFIG_EOSM
+                /* Video OS on EOS M: clean 16:9 bars with no grey separator
+                 * line around the preview (matches the 700D look). */
+                newcolor = COLOR_BLACK;
+#else
                 int border = (x > x1-2 && x < x2+2 && y > y1-2 && y < y2+2);
                 newcolor = border ? COLOR_GRAY(70) : COLOR_BLACK;
+#endif
             }
             
             if (newcolor)

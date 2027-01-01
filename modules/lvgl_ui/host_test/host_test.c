@@ -983,6 +983,18 @@ int main(int argc, char **argv)
             failures++;
         }
     }
+    // EOS M has no Q button: PLAY is ML's Q action and must fall through to
+    // ML (open submenu) instead of closing the simplified settings UI.
+    set_view(m_expo, NULL, 0);
+    {
+        int stops = gui_stop_menu_calls;
+        if (renderer->key(MENU_RENDERER_KEY_Q) != 0 ||
+            gui_stop_menu_calls != stops)
+        {
+            printf("FAIL: simplified ML menu PLAY did not act as ML Q action\n");
+            failures++;
+        }
+    }
     // D-pad close access in the simplified LVGL menu: Up on the first row
     // focuses the top-right X; SET closes. Back/Down return to the list.
     set_view(m_expo, NULL, 0);
@@ -1575,7 +1587,7 @@ int main(int argc, char **argv)
     frame(dir, "34_canon_wb_auto", 0, 0);
     renderer->close();
 
-    // Japanese localization: My Menu -> Language -> 日本語.
+    // Japanese localization: Preferences page 2 -> Language -> 日本語.
     if (strcmp(canon_i18n("Resolution"), "Resolution") != 0)
     {
         printf("FAIL: English should be the default/fallback\n");
@@ -1583,8 +1595,8 @@ int main(int argc, char **argv)
     }
     renderer->open();
     set_view(m_movie, NULL, 0);
-    press_key_n(MENU_RENDERER_KEY_RIGHT, 4);        // Audio, Screen, Media, My Menu
-    canon_focus_row_from_top(0, 6);                 // Language row
+    press_key_n(MENU_RENDERER_KEY_RIGHT, 3);        // Audio, Screen, Preferences
+    canon_focus_row_from_top(1, 1);                 // page 2: Theme (0), Language (1)
     frame(dir, "35_canon_language_focus", 0, 0);
     renderer->key(MENU_RENDERER_KEY_SET);          // open language list (English current)
     for (int i = 0; i < 24; i++) renderer->key(MENU_RENDERER_KEY_DOWN); // 日本語 is last
@@ -2051,12 +2063,12 @@ int main(int argc, char **argv)
     }
     renderer->touch(120, 120);       /* restore */
 
-    /* My Menu has 13 rows (Cropmarks is ON); scroll with the D-pad and tap
+    /* My Menu has 14 rows (Cropmarks is ON); scroll with the D-pad and tap
      * the last visible slot: Menu beep. */
     renderer->touch(357, 25);        /* My Menu tab (seventh icon) */
     renderer->key(MENU_RENDERER_KEY_DOWN);      /* icon row -> page row */
     renderer->key(MENU_RENDERER_KEY_DOWN);      /* page row -> first row */
-    press_key_n(MENU_RENDERER_KEY_DOWN, 12);    /* -> menuBeep row */
+    press_key_n(MENU_RENDERER_KEY_DOWN, 13);    /* -> menuBeep row */
     renderer->redraw(0);
     renderer->touch(120, 408);
     if (videoos_menu_beep != 0)

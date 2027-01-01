@@ -87,11 +87,13 @@
 /** We can't change ExpSim from ML (at least not yet) **/
 #define CONFIG_EXPSIM
 
-/** ASIF beep playback, with the DAC stop deferred to its own task.  The beep
- *  safety gate blocks all beeps while recording, and mlv_lite's automatic
- *  RAW sync/start/stop beeps are suppressed on the EOS M. */
+/** Beep playback.  ML's direct ASIF DAC calls hang this camera (that is why
+ *  CONFIG_BEEP is off upstream), so EOS M beeps are routed through Canon's
+ *  SoundDev driver instead (CONFIG_BEEP_SOUNDDEV).  The beep safety gate
+ *  blocks all beeps while recording, and mlv_lite's automatic RAW
+ *  sync/start/stop beeps are suppressed on the EOS M. */
 #define CONFIG_BEEP
-#define CONFIG_ASIF_STOP_DEFERRED
+#define CONFIG_BEEP_SOUNDDEV
 
 /** This camera has no trouble saving Kelvin and/or WBShift in movie mode **/
 #define CONFIG_WB_WORKAROUND

@@ -15,6 +15,7 @@
 #include <property.h>
 #ifdef MODULE
 #include <module.h>
+#include <config.h>
 #include <beep.h>
 #endif
 #include <stdio.h>
@@ -90,6 +91,51 @@ LV_FONT_DECLARE(ml_font_sans_32)
 #define C_TRACK_OFF   0x222426
 #define C_SWITCH_OFF  0x404040  /* neutral gray in RGB444 (0x3b3f42 quantised teal) */
 
+/*
+ * Video OS-only palette.  Each pair is anchored to the portable ML 8-bit
+ * palette, so the small LCD can show it without losing the intended colour.
+ * The simplified ML menu renderer has its own fixed blue THEME_ACCENT and
+ * never reads this list.
+ */
+struct video_theme_tokens
+{
+    const char *label;
+    uint32_t accent;
+    uint32_t light;
+};
+
+static const struct video_theme_tokens video_themes[] =
+{
+    { "Orange",     0xe76d00, 0xd95e4c },
+    { "Dark Red",   0xc80000, 0xea0001 },
+    { "Dark Blue",  0x0042d4, 0x20bbd9 },
+    { "Dark Green", 0x009900, 0x01ad01 },
+};
+
+#define VIDEO_THEME_COUNT (int)(sizeof(video_themes) / sizeof(video_themes[0]))
+
+#ifdef MODULE
+CONFIG_INT("videoos.theme", videoos_menu_theme, 0);
+#else
+int videoos_menu_theme = 0;
+#endif
+
+static int video_theme_index(void)
+{
+    return videoos_menu_theme >= 0 && videoos_menu_theme < VIDEO_THEME_COUNT
+         ? videoos_menu_theme : 0;
+}
+
+static uint32_t video_theme_accent(void)
+{
+    return video_themes[video_theme_index()].accent;
+}
+
+static uint32_t video_theme_light(void)
+{
+    return video_themes[video_theme_index()].light;
+}
+
 /* FontAwesome angle-right (LV_SYMBOL_RIGHT, U+F054), a plain right chevron. */
 #define CHEVRON_RIGHT "\xEF\x81\x94"
 
@@ -129,7 +175,7 @@ static const char *const tab_icon[CANON_TAB_SLOTS] =
     "\xEF\x80\x88",  /* film */
     "\xEF\x80\xA8",  /* volume-up */
     "\xEF\x89\xAC",  /* tv: Screen */
-    "\xEF\x9F\x82",  /* sd-card */
+    "\xEF\x82\xAD",  /* FontAwesome wrench: Preferences */
     "\xEF\x80\x85",  /* star */
 };
 
@@ -940,6 +986,25 @@ static void apply_option(const canon_option_t *option)
             return;
         }
     }
+    else if (strcmp(row->id, "theme") == 0)
+    {
+        if (option_index < 0 || option_index >= VIDEO_THEME_COUNT)
+        {
+            values[row->value_id] = previous_value;
+            apply_warning = "Could not apply Video OS theme.";
+        }
+        else
+        {
+            videoos_menu_theme = option_index;
+            config_save();
+            close_options();
+            v.focus = (int)(row - canon_rows);
+            snprintf(v.note, sizeof(v.note),
+                     "Saved. Video OS accent set to %s.", option->label);
+            v.note_warning = 0;
+            return;
+        }
+    }
     else
     {
         int overlay_result = overlay_choice_write(row->id, option->label, option_index);
@@ -1034,7 +1099,7 @@ static void fill_row(int slot, int row_index, int y, int focused)
     lv_obj_set_pos(box, ROW_X, y);
     set_bg(box, focused ? C_ROW_ACTIVE : C_ROW);
     lv_obj_set_style_border_width(box, focused ? 2 : 0, LV_PART_MAIN);
-    lv_obj_set_style_border_color(box, canon_colour(C_ORANGE), LV_PART_MAIN);
+    lv_obj_set_style_border_color(box, canon_colour(video_theme_accent()), LV_PART_MAIN);
     set_hidden(v.row_line[slot], focused ? 1 : 0);
 
     /* 28px is the camera-test scale.  Only the three long ML card-benchmark
@@ -1077,6 +1142,8 @@ static void fill_row(int slot, int row_index, int y, int focused)
     }
     set_text(v.row_value[slot], canon_i18n(shown_value));
     uint32_t value_colour = on ? C_GREEN : C_TEXT;
+    if (focused && strcmp(row->id, "theme") == 0)
+        value_colour = video_theme_light();
     if (is_aspect_guide(row) && !focused)
     {
         uint32_t gc = guide_colour(value);
@@ -1156,8 +1223,8 @@ static void update_standard_page(void)
     {
         int active = i == v.tab;
         int top_row = v.tab_row == 0 && !v.close_focus;
-        set_bg(v.tab_box[i], active ? (top_row ? C_ORANGE : C_SWITCH_OFF) : C_TOPBAR);
-        set_text_colour(v.tab_text[i], active ? (top_row ? 0x111111 : C_TEXT) : 0xa6a6a6);
+        set_bg(v.tab_box[i], active ? (top_row ? video_theme_accent() : C_SWITCH_OFF) : C_TOPBAR);
+        set_text_colour(v.tab_text[i], active ? (top_row ? 0xf0f0f0 : C_TEXT) : 0xa6a6a6);
     }
 
     /* Page numbers + title.  Orange belongs only to the active tab row:
@@ -1170,11 +1237,11 @@ static void update_standard_page(void)
         set_hidden(v.page_text[i], !exists);
         set_hidden(v.page_line[i], !current);
         if (current)
-            set_bg(v.page_line[i], v.tab_row == 1 ? C_ORANGE : C_DIM);
+            set_bg(v.page_line[i], v.tab_row == 1 ? video_theme_accent() : C_DIM);
         if (exists)
         {
             set_text_colour(v.page_text[i],
-                            v.tab_row == 1 ? (i == v.page ? C_ORANGE_LIGHT : C_DIM)
+                            v.tab_row == 1 ? (i == v.page ? video_theme_light() : C_DIM)
                                            : C_DIM);
         }
     }
@@ -1208,8 +1275,8 @@ static void update_standard_page(void)
 
 static void update_close_focus(void)
 {
-    set_bg(v.close_box, v.close_focus ? C_ORANGE : C_TOPBAR);
-    set_text_colour(v.close_glyph, v.close_focus ? 0x111111 : 0xd0d0d0);
+    set_bg(v.close_box, v.close_focus ? video_theme_accent() : C_TOPBAR);
+    set_text_colour(v.close_glyph, v.close_focus ? 0xf0f0f0 : 0xd0d0d0);
 }
 
 static void update_open_choice(void)
@@ -1229,7 +1296,7 @@ static void update_open_choice(void)
     int shown = count < CANON_OPTION_SLOTS ? count : CANON_OPTION_SLOTS;
     lv_obj_set_size(v.panel, ACCORDION_W, 4 + shown * OPTION_H);
     lv_obj_set_style_border_width(v.panel, 2, LV_PART_MAIN);
-    lv_obj_set_style_border_color(v.panel, canon_colour(C_ORANGE), LV_PART_MAIN);
+    lv_obj_set_style_border_color(v.panel, canon_colour(video_theme_accent()), LV_PART_MAIN);
     set_hidden(v.panel, 0);
 
     for (int i = 0; i < CANON_OPTION_SLOTS; i++)
@@ -1421,7 +1488,7 @@ static void quick_modal_update(void)
         set_bg(v.quick_button[i], on ? C_TEXT : C_SCREEN);
         set_text_colour(v.quick_glyph[i], on ? C_SCREEN : C_TEXT);
         set_text_colour(v.quick_name[i], on ? C_TEXT : 0xa3a3a3);
-        uint32_t border = (v.quick_focus == i) ? C_ORANGE : (on ? C_TEXT : C_BORDER);
+        uint32_t border = (v.quick_focus == i) ? video_theme_accent() : (on ? C_TEXT : C_BORDER);
         lv_obj_set_style_border_color(v.quick_button[i], canon_colour(border), LV_PART_MAIN);
         lv_obj_set_style_border_width(v.quick_button[i], (v.quick_focus == i) ? 3 : 2, LV_PART_MAIN);
     }
@@ -1626,7 +1693,7 @@ void canon_menu_build(lv_obj_t *screen)
 
     v.panel = make_box(v.root, C_PANEL, ACCORDION_X, ROW_Y + ROW_H, ACCORDION_W, 4 + OPTION_H);
     lv_obj_set_style_border_width(v.panel, 2, LV_PART_MAIN);
-    lv_obj_set_style_border_color(v.panel, canon_colour(C_ORANGE), LV_PART_MAIN);
+    lv_obj_set_style_border_color(v.panel, canon_colour(video_theme_accent()), LV_PART_MAIN);
     for (int i = 0; i < CANON_OPTION_SLOTS; i++)
     {
         lv_obj_t *option = v.option_box[i] = make_box(v.root, C_OPTION, OPTION_X, OPTION_Y + i * OPTION_H, OPTION_W, OPTION_H);
@@ -2251,4 +2318,9 @@ int canon_menu_key(enum menu_renderer_key key)
 MODULE_PROPHANDLERS_START()
     MODULE_PROPHANDLER(PROP_VIDEO_MODE)
 MODULE_PROPHANDLERS_END()
+
+/* Persist the Video OS-only theme.  Simplified ML menus never read it. */
+MODULE_CONFIGS_START()
+    MODULE_CONFIG(videoos_menu_theme)
+MODULE_CONFIGS_END()
 #endif

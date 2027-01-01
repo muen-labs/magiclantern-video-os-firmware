@@ -12,6 +12,7 @@
 #include "tskmon.h"
 #include "menu.h"
 #include "crop-mode-hack.h"
+#include "beep.h"
 
 /* for CBRs */
 #include "config.h"
@@ -338,8 +339,25 @@ static void leds_on()
 /* to refactor with CBR */
 extern int module_shutdown();
 
+/* Append a line to ML/LOGS/SHUTDOWN.LOG; used to locate shutdown hangs. */
+void ml_shutdown_log(const char *msg)
+{
+    FILE *f = FIO_CreateFileOrAppend("ML/LOGS/SHUTDOWN.LOG");
+    if (!f) return;
+    FIO_WriteFile(f, (void *) msg, (uint32_t) strlen(msg));
+    FIO_CloseFile(f);
+}
+
 static void ml_shutdown()
 {
+    char lbuf[96];
+    snprintf(lbuf, sizeof(lbuf), "ml_shutdown enter t=%d\n", get_ms_clock());
+    ml_shutdown_log(lbuf);
+    /* let ML beeps finish and release Canon's audio driver before the
+     * camera tears its audio path down */
+    beep_shutdown();
+    snprintf(lbuf, sizeof(lbuf), "after beep_shutdown t=%d\n", get_ms_clock());
+    ml_shutdown_log(lbuf);
 #ifdef CONFIG_RP
     // FIXME: this should be promoted to a FEATURE flag,
     // or the shutter close feature should be directly
@@ -350,10 +368,12 @@ static void ml_shutdown()
 #endif
 
     check_pre_shutdown_flag();
+    ml_shutdown_log("after check_pre_shutdown_flag\n");
 #ifdef FEATURE_CROP_MODE_HACK
     movie_crop_hack_disable();
 #endif
     ml_shutdown_requested = 1;
+    ml_shutdown_log("after ml_shutdown_requested\n");
 
 #ifdef FEATURE_DISK_LOG
     // trigger final write for logging, disk_write_task() in log.c
@@ -367,15 +387,22 @@ static void ml_shutdown()
     gps_tweaks_shutdown_hook();
 #endif    
     config_save_at_shutdown();
+    ml_shutdown_log("after config_save_at_shutdown\n");
 #if defined(CONFIG_MODULES)
     module_shutdown();
 #endif
+    ml_shutdown_log("ml_shutdown exit\n");
 }
 
 PROP_HANDLER(PROP_TERMINATE_SHUT_REQ)
 {
     /* 0=request, 3=execute, 4=cancel */
     /* 3 appears too late for saving config files */
+    {
+        char lbuf[64];
+        snprintf(lbuf, sizeof(lbuf), "PROP_TERMINATE_SHUT_REQ %d\n", (int)buf[0]);
+        ml_shutdown_log(lbuf);
+    }
     if (buf[0] == 0)
     {
         /* keep the LEDs on until shutdown completes */
@@ -393,6 +420,7 @@ PROP_HANDLER(PROP_ABORT)
 
     if (buf[0] == 1)
     {
+        ml_shutdown_log("PROP_ABORT 1\n");
         /* 5D3: this prevents RING and RASEN from being saved
          * when opening battery door (check with e.g. PROP_VIDEO_SYSTEM) */
 #ifdef CONFIG_5D3

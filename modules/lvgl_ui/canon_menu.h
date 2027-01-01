@@ -11,6 +11,10 @@
 #include "lvgl.h"
 #include <menu.h>
 
+/* Video OS-only Theme choice (0 Orange, 1 Dark Red, 2 Dark Blue,
+ * 3 Dark Green).  Persisted in lvgl_ui.cfg; ML menus ignore it. */
+extern int videoos_menu_theme;
+
 void canon_menu_build(lv_obj_t *screen);
 int canon_menu_is_active(const struct menu_view_state *state);
 void canon_menu_enter_home(void);

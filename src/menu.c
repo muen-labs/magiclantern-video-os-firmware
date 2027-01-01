@@ -5607,8 +5607,10 @@ handle_ml_menu_keys(struct event * event)
                 renderer_key = MENU_RENDERER_KEY_SET;
                 break;
             case BGMT_Q:
-            case BGMT_PLAY:
                 renderer_key = MENU_RENDERER_KEY_BACK;
+                break;
+            case BGMT_PLAY:
+                renderer_key = MENU_RENDERER_KEY_Q;
                 break;
             default:
                 break;

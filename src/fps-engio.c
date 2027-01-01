@@ -915,10 +915,34 @@ static void fps_setup_timerB(int fps_x1000)
 #endif
 }
 
+/* EOS M: the FPS timer registers keep reporting ~29.97 in 24p/25p/60p movie
+ * modes even though Canon records at the selected rate.  Use the movie mode
+ * reported by PROP_VIDEO_MODE for displays and shutter-angle maths. */
+static int fps_canon_mode_x1000(void)
+{
+#ifdef CONFIG_EOSM
+    if (is_movie_mode() && video_mode_fps > 0)
+    {
+        int f = video_mode_fps * 1000;
+        if (!video_system_pal) f = f * 1000 / 1001;
+        return f;
+    }
+#endif
+    return 0;
+}
+
 int fps_get_current_x1000()
 {
     if (!lv)
         return 0;
+#ifdef CONFIG_EOSM
+    if (!get_fps_override())
+    {
+        int f = fps_canon_mode_x1000();
+        if (f > 0)
+            return f;
+    }
+#endif
     int fps_timer = (get_fps_register_b() & 0xFFFF) + 1;
     int fps_x1000 = TIMER_TO_FPS_x1000(fps_timer);
     return fps_x1000;
@@ -1000,6 +1024,9 @@ static MENU_UPDATE_FUNC(desired_fps_print)
 {
     int desired_fps = fps_values_x1000[fps_override_index];
     int default_fps = lv ? calc_fps_x1000(fps_timer_a_orig, fps_timer_b_orig) : 0;
+    int mode_fps = fps_canon_mode_x1000();
+    if (mode_fps > 0)
+        default_fps = mode_fps;
     if (desired_fps % 1000)
         MENU_SET_VALUE(
             "%d.%03d (from %d)",

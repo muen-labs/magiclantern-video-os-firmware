@@ -14,6 +14,8 @@ extern int file_number;
 int beep_playing = 0;
 
 #ifdef CONFIG_BEEP
+static volatile int beep_shutdown_flag = 0;
+extern void ml_shutdown_log(const char *msg);
 
 /* ASIF interface (private) */
 extern void StartASIFDMADAC(void* buf1, int N1, int buf2, int N2, void (*continue_cbr)(void*), void* cbr_arg_maybe);
@@ -54,6 +56,8 @@ static void generate_beep_tone(int16_t* buf, int N, int freq, int wavetype);
 
 static int is_safe_to_beep()
 {
+    if (beep_shutdown_flag)
+        return 0;
     /* Never drive ASIF from the UI while a recording is in progress.  The
      * stop callback can time out and assert in ASIF.c (the 70D saw ERR 70),
      * and sound_recording_enabled() is not a reliable guard for RAW movie
@@ -88,53 +92,115 @@ static int is_safe_to_beep()
     return 1;
 }
 
+#ifndef CONFIG_BEEP_SOUNDDEV
 static void asif_stopped_cbr()
 {
     beep_playing = 0;
     audio_configure(1);
 }
-#ifdef CONFIG_ASIF_STOP_DEFERRED
+#endif
+#ifdef CONFIG_BEEP_SOUNDDEV
 /*
- * Stop the DAC from a task of our own.
+ * EOS M: ML's direct ASIF DAC calls hang this camera (which is why upstream
+ * leaves CONFIG_BEEP off): stopping from the DMA callback deadlocks, and even
+ * a deferred stop leaves the audio/ASIF state in a mess Canon cannot shut
+ * down (camera hangs on "Sensor cleaning..." at power off).
  *
- * asif_stop_cbr() is the DMA-completion callback and runs on Canon's ASIF
- * task. StopASIFDMADAC() posts EV_STOP_DMA_DAC to that same task's queue and
- * then blocks waiting for it to be handled - by the task currently blocking.
- * That deadlocks and trips ASSERT(FALSE) at ASIF.c:486.  Hand the stop to an
- * ordinary task; giving a semaphore is safe from the ASIF task.
+ * Route beeps through Canon's SoundDev driver instead.  The driver owns the
+ * audio IC, its power and the ASIF state machine, so the camera is left in a
+ * state it can power off cleanly.  Sequence taken from the EOS M 2.0.2 ROM
+ * (stock sound-effect player and Canon's movie player use the same calls):
+ *   SoundDevLock(500) -> SetSpeaker -> SamplingParamOut -> SetVolumeOut ->
+ *   ActiveOut -> AddBufferOut(buf, len) -> StartOut(cbr, arg) ->
+ *   (buffer-complete callback) -> StopOut(cbr, arg) -> StandbyOut -> UnLock
  */
-static struct semaphore * asif_stop_sem = 0;
+#define BEEP_SND_LOCK         0xFF10D108
+#define BEEP_SND_UNLOCK       0xFF10D12C
+#define BEEP_SND_SET_SPEAKER  0xFF10D6F0
+#define BEEP_SND_SAMPLING_OUT 0xFF10D4A8
+#define BEEP_SND_SET_VOLUME   0xFF10D51C
+#define BEEP_SND_ACTIVE_OUT   0xFF10D174
+#define BEEP_SND_ADD_BUFFER   0xFF10D434
+#define BEEP_SND_START_OUT    0xFF10D204
+#define BEEP_SND_STOP_OUT     0xFF10D264
+#define BEEP_SND_STANDBY_OUT  0xFF10D3E0
 
-static void asif_stop_task()
+static int (*beep_snd_lock)(int) = (int (*)(int)) BEEP_SND_LOCK;
+static void (*beep_snd_unlock)(void) = (void (*)(void)) BEEP_SND_UNLOCK;
+static void (*beep_snd_set_speaker)(void) = (void (*)(void)) BEEP_SND_SET_SPEAKER;
+static void (*beep_snd_sampling_out)(int, int, int) = (void (*)(int, int, int)) BEEP_SND_SAMPLING_OUT;
+static void (*beep_snd_set_volume_out)(int) = (void (*)(int)) BEEP_SND_SET_VOLUME;
+static void (*beep_snd_active_out)(void) = (void (*)(void)) BEEP_SND_ACTIVE_OUT;
+static void (*beep_snd_add_buffer)(void *, int) = (void (*)(void *, int)) BEEP_SND_ADD_BUFFER;
+static void (*beep_snd_start_out)(void (*)(int, int, int), int) = (void (*)(void (*)(int, int, int), int)) BEEP_SND_START_OUT;
+static void (*beep_snd_stop_out)(void (*)(int, int, int), int) = (void (*)(void (*)(int, int, int), int)) BEEP_SND_STOP_OUT;
+static void (*beep_snd_standby_out)(void) = (void (*)(void)) BEEP_SND_STANDBY_OUT;
+
+static volatile int beep_snd_done = 0;
+static volatile int beep_snd_stop_req = 0;
+
+static void beep_snd_buffer_cbr(int arg1, int arg2, int arg3)
 {
-    /* Created here, not in beep_init(): TASK_CREATE starts this task at boot
-     * and it would otherwise race init and wait on a NULL semaphore. */
-    asif_stop_sem = create_named_semaphore("asif_stop", SEM_CREATE_LOCKED);
-
-    TASK_LOOP
-    {
-        take_semaphore(asif_stop_sem, 0);
-        StopASIFDMADAC(asif_stopped_cbr, 0);
-        audio_configure(1);
-        /* asif_stopped_cbr normally clears this; guard against a missed
-         * callback wedging playback permanently. */
-        beep_playing = 0;
-    }
+    beep_snd_done = 1;
 }
 
-TASK_CREATE("asif_stop_task", asif_stop_task, 0, 0x1a, 0x1000);
+static void beep_snd_stop_cbr(int arg1, int arg2, int arg3)
+{
+    /* stop completion: nothing to release, SoundDev is driven by beep_task */
+}
 
+/* Legacy name used by audio_stop_playback(): request an early stop. */
 static void asif_stop_cbr()
 {
-    if (asif_stop_sem)
+    beep_snd_stop_req = 1;
+}
+
+static int play_sounddev_tone(const int16_t *samples, int N, int sample_rate)
+{
+    if (!samples || N <= 0 || sample_rate <= 0) return 0;
+
+    uint32_t bytes = (uint32_t)N * 2;
+    void *raw = fio_malloc(bytes + 64);
+    if (!raw) return 0;
+    uint8_t *buf = UNCACHEABLE((uint8_t *)(((uintptr_t)raw + 31) & ~31));
+    memcpy(buf, samples, bytes);
+
+    if (beep_snd_lock(500) != 0)
     {
-        give_semaphore(asif_stop_sem);
+        ml_shutdown_log("beep: sounddev lock busy\n");
+        fio_free(raw);
+        return 0;
     }
-    else
-    {
-        /* Semaphore not up yet: leave the DAC alone rather than risk a hang. */
-        beep_playing = 0;
-    }
+
+    beep_snd_done = 0;
+    beep_snd_stop_req = 0;
+
+    beep_snd_set_speaker();
+    beep_snd_sampling_out(sample_rate, 16, 1);
+    beep_snd_set_volume_out(COERCE(beep_volume, 0, 10));
+    beep_snd_active_out();
+    beep_snd_add_buffer(buf, bytes);
+    beep_snd_start_out(beep_snd_buffer_cbr, 0);
+
+    /* Wait for the tone to finish, an early stop request, or a timeout. */
+    uint32_t t0 = get_ms_clock();
+    uint32_t wait_ms = (uint32_t)N * 1000 / (uint32_t)sample_rate + 300;
+    while (!beep_snd_done && !beep_snd_stop_req &&
+           (uint32_t)(get_ms_clock() - t0) < wait_ms)
+        msleep(5);
+    if (!beep_snd_done && !beep_snd_stop_req)
+        ml_shutdown_log("beep: sounddev completion timeout\n");
+
+    /* Stop output and release the driver.  Canon's own sound-effect player
+     * (FF1116B0) calls StopOut -> StandbyOut -> UnLock without waiting for
+     * the stop callback, so do the same and keep menu beeps immediate. */
+    beep_snd_stop_out(beep_snd_stop_cbr, 0);
+    beep_snd_standby_out();
+    beep_snd_unlock();
+
+    beep_snd_stop_req = 0;
+    fio_free(raw);
+    return 1;
 }
 #else
 static void asif_stop_cbr()
@@ -143,26 +209,42 @@ static void asif_stop_cbr()
     audio_configure(1);
 }
 #endif
+
+static void beep_wait_done(int sleep_ms)
+{
+    while (beep_playing) msleep(sleep_ms);
+}
+
 static void play_beep(int16_t* buf, int N)
 {
     beep_playing = 1;
+#ifdef CONFIG_BEEP_SOUNDDEV
+    play_sounddev_tone(buf, N, 48000);
+    beep_playing = 0;
+#else
     SetSamplingRate(48000, 1);
     MEM(0xC0920210) = 4; // SetASIFDACModeSingleINT16
     PowerAudioOutput();
     audio_configure(1);
     SetAudioVolumeOut(COERCE(beep_volume, 1, ASIF_MAX_VOL));
     StartASIFDMADAC(buf, N, 0, 0, asif_stop_cbr, 0);
+#endif
 }
 
 static void play_beep_ex(int16_t* buf, int N, int sample_rate)
 {
     beep_playing = 1;
+#ifdef CONFIG_BEEP_SOUNDDEV
+    play_sounddev_tone(buf, N, sample_rate);
+    beep_playing = 0;
+#else
     SetSamplingRate(sample_rate, 1);
     MEM(0xC0920210) = 4; // SetASIFDACModeSingleINT16
     PowerAudioOutput();
     audio_configure(1);
     SetAudioVolumeOut(COERCE(beep_volume, 1, ASIF_MAX_VOL));
     StartASIFDMADAC(buf, N, 0, 0, asif_stop_cbr, 0);
+#endif
 }
 
 static void normalize_audio(int16_t* buf, int N)
@@ -244,7 +326,7 @@ static void wav_playsmall(char* filename)
     info_led_on();
     normalize_audio(data, data_size);
     play_beep_ex(data, data_size, sample_rate);
-    while (beep_playing) msleep(100);
+    beep_wait_done(100);
     info_led_off();
     
 end:
@@ -399,7 +481,7 @@ static void audio_stop_playback()
     {
         info_led_on();
         beep_playing = 2; // the CBR will stop the playback and close the file properly
-        while (beep_playing) msleep(100);
+        beep_wait_done(100);
         ASSERT(file == NULL);
     }
     else // simple beep, just stop it 
@@ -634,13 +716,15 @@ static void play_test_tone()
 
 void unsafe_beep()
 {
+    if (beep_shutdown_flag)
+        return;
     if (!beep_enabled)
     {
         info_led_blink(1,50,50); // silent warning
         return;
     }
 
-    while (beep_playing) msleep(20);
+    beep_wait_done(20);
 
     #ifdef FEATURE_WAV_RECORDING
     if (audio_recording) return;
@@ -664,7 +748,7 @@ void beep_times(int times)
         return;
     }
 
-    while (beep_playing) msleep(20);
+    beep_wait_done(20);
 
     times = COERCE(times, 1, 100);
 
@@ -691,7 +775,7 @@ void beep_custom(int duration, int frequency, int wait)
     }
 
     if (wait)
-        while (beep_playing) msleep(20);
+        beep_wait_done(20);
     
     beep_type = BEEP_CUSTOM_LEN_FREQ;
     beep_custom_duration = duration;
@@ -701,7 +785,7 @@ void beep_custom(int duration, int frequency, int wait)
     if (wait)
     {
         msleep(50);
-        while (beep_playing) msleep(20);
+        beep_wait_done(20);
     }
 }
 
@@ -730,7 +814,10 @@ static void beep_task()
 {
     TASK_LOOP
     {
-        take_semaphore( beep_sem, 0 );
+        if (take_semaphore( beep_sem, 20 ))
+        {
+            continue;
+        }
 
         /* don't interrupt long recording / wav playback tasks */
         /* also beep calls should not block while recording, so they get dropped */
@@ -767,7 +854,7 @@ static void beep_task()
             if (!beep_buf) continue; // give up
             generate_beep_tone(beep_buf, N, beep_freq_values[beep_freq_idx], beep_wavetype);
             play_beep(beep_buf, N);
-            while (beep_playing) msleep(100);
+            beep_wait_done(100);
             free(beep_buf);
             info_led_off();
         }
@@ -778,7 +865,7 @@ static void beep_task()
             if (!beep_buf) continue; // give up
             generate_beep_tone(beep_buf, 5000, beep_freq_values[beep_freq_idx], beep_wavetype);
             play_beep(beep_buf, 5000);
-            while (beep_playing) msleep(20);
+            beep_wait_done(20);
             free(beep_buf);
         }
         else if (beep_type == BEEP_CUSTOM_LEN_FREQ)
@@ -788,7 +875,7 @@ static void beep_task()
             if (!beep_buf) continue; // give up
             generate_beep_tone(beep_buf, N, beep_custom_frequency, 0);
             play_beep(beep_buf, N);
-            while (beep_playing) msleep(20);
+            beep_wait_done(20);
             free(beep_buf);
         }
         else if (beep_type > 0) // N beeps
@@ -802,13 +889,13 @@ static void beep_task()
             for (int i = 0; i < times/10; i++)
             {
                 play_beep(beep_buf, 10000);
-                while (beep_playing) msleep(100);
+                beep_wait_done(100);
                 msleep(500);
             }
             for (int i = 0; i < times%10; i++)
             {
                 play_beep(beep_buf, 3000);
-                while (beep_playing) msleep(20);
+                beep_wait_done(20);
                 msleep(120);
             }
             
@@ -1206,6 +1293,26 @@ static void beep_init()
 
 INIT_FUNC("beep.init", beep_init);
 
+/* Stop beep audio before Canon shuts the camera down.  Any beep already
+ * playing is allowed to finish (brief) so SoundDev is released cleanly. */
+void beep_shutdown(void)
+{
+    char lbuf[96];
+    beep_shutdown_flag = 1;
+    snprintf(lbuf, sizeof(lbuf), "beep_shutdown enter playing=%d t=%d\n",
+             beep_playing, get_ms_clock());
+    ml_shutdown_log(lbuf);
+    int waited = 0;
+    for (int i = 0; i < 100 && beep_playing; i++)
+    {
+        msleep(10);
+        waited += 10;
+    }
+    snprintf(lbuf, sizeof(lbuf), "beep_shutdown exit playing=%d waited=%d t=%d\n",
+             beep_playing, waited, get_ms_clock());
+    ml_shutdown_log(lbuf);
+}
+
 /* public recording API */
 void WAV_StartRecord(char* filename)
 {
@@ -1227,6 +1334,7 @@ void unsafe_beep(){}
 void beep(){}
 void Beep(){}
 void beep_times(int times){};
+void beep_shutdown(void){}
 int beep_enabled = 0;
 void WAV_StartRecord(char* filename){};
 void WAV_StopRecord(){};

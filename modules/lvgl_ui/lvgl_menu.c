@@ -1530,6 +1530,8 @@ static int lvgl_ui_key(enum menu_renderer_key key)
     if (canon_menu_is_active(&state))
     {
         close_focused = 0;
+        if (key == MENU_RENDERER_KEY_Q)
+            key = MENU_RENDERER_KEY_BACK;
         return canon_menu_key(key);
     }
 
@@ -1540,7 +1542,8 @@ static int lvgl_ui_key(enum menu_renderer_key key)
             close_focused = 0;
             gui_stop_menu();
         }
-        else if (key == MENU_RENDERER_KEY_BACK || key == MENU_RENDERER_KEY_DOWN ||
+        else if (key == MENU_RENDERER_KEY_BACK || key == MENU_RENDERER_KEY_Q ||
+                 key == MENU_RENDERER_KEY_DOWN ||
                  key == MENU_RENDERER_KEY_LEFT || key == MENU_RENDERER_KEY_RIGHT)
         {
             close_focused = 0; // back to the unchanged row selection
@@ -1562,6 +1565,16 @@ static int lvgl_ui_key(enum menu_renderer_key key)
         close_focused = 1;
         return 1;
     }
+
+    /*
+     * EOS M has no Q button: ML maps PLAY to the Q action, which opens the
+     * selected row's submenu (or leaves a submenu / edit mode).  Do not
+     * consume it as Back here - let ML's normal Q handling run, otherwise
+     * pressing PLAY at the top level closes the settings UI instead of
+     * entering the submenu.
+     */
+    if (key == MENU_RENDERER_KEY_Q)
+        return 0;
 
     /*
      * The 70D touchscreen maps a tap to Q/back; renderer hit-testing is

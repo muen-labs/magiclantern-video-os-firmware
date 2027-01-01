@@ -38,18 +38,22 @@
 #include <shoot.h>
 
 #include <string.h>
+#include <math.h>
 
 #include "../../input/ime_base/ime_base.h"
-#include "../../trace/trace.h"
 #include "../mlv_rec/mlv.h"
 #include "../../file_man/file_man.h"
 #include "../../lv_rec/lv_rec.h"
 #include "../../raw_twk/raw_twk.h"
 #include "../../silent/lossless.h"
 #include "console.h"
+#include "mlp_render.h"
+#include <fio-ml.h>
+#include "mlp_engine.h"
+#include "mlp_resize.h"
+#include "mlp_dbuf.h"
 
 /* uncomment for live debug messages */
-//~ #define trace_write(trace, fmt, ...) { printf(fmt, ## __VA_ARGS__); printf("\n"); msleep(500); }
 
 #define MAX_PATH                 100
 
@@ -84,11 +88,27 @@ static volatile uint32_t mlv_play_stopfile = 0;
 static CONFIG_INT("play.quality", mlv_play_quality, 0); /* range: 0-1, RAW_PREVIEW_* in raw.h  */
 static CONFIG_INT("play.exact_fps", mlv_play_exact_fps, 0);
 
+/* MLP: let Canon's lossless decoder write unpacked 16-bit pixels (hardware unpack) */
+static CONFIG_INT("play.hw16", mlv_play_hw16, 1);
+/* MLP4: develop on Canon's image engine (EOS M 2.0.2), CPU renderer otherwise */
+static CONFIG_INT("play.engine", mlv_play_engine, 1);
+static CONFIG_INT("play.hw_resize", mlv_play_hw_resize, 1);
+/* MLP7: double buffered LCD. MLP8d: off: the display takes our buffer too late for the
+ * callback check, so the first session showed our empty buffer (black video) */
+static CONFIG_INT("play.dbuf3", mlv_play_dbuf, 1);   /* MLP10: on by default (falls back by itself) */
+
+static void mlp_retry_render_paths(void)
+{
+    mlpd.flips = 0;
+    /* Retry the hardware path at the next clip or playback pass after failure. */
+    if (mlpe.ok < 0) { mlpe.ok = 0; mlpe_timeouts = 0; }
+    if (mlpr.ok < 0) mlpr.ok = 0;
+}
+
 static int mlv_play_zoom = 0;
 static int mlv_play_zoom_x_pct = 0;
 static int mlv_play_zoom_y_pct = 0;
 
-static uint32_t mlv_play_trace_ctx = TRACE_ERROR;
 
 /* OSD menu items */
 #define MLV_PLAY_MENU_IDLE    0
@@ -106,10 +126,9 @@ static uint32_t mlv_play_idle_timestep = 1000;
 static uint32_t mlv_play_osd_force_redraw = 0;
 static uint32_t mlv_play_osd_idle = 1000;
 static uint32_t mlv_play_osd_item = 0;
-static uint32_t mlv_play_paused = 0;
+static volatile uint32_t mlv_play_paused = 0;
 static uint32_t mlv_play_info = 1;
 static uint32_t mlv_play_timer_stop = 1;
-static uint32_t mlv_play_frames_skipped = 0;
 
 /* this structure is used to build the mlv_xref_t table */
 typedef struct 
@@ -134,13 +153,18 @@ typedef struct
 {
     char topLeft[SCREEN_MSG_LEN];
     char topRight[SCREEN_MSG_LEN];
-    char botLeft[SCREEN_MSG_LEN];
-    char botRight[SCREEN_MSG_LEN];
+    char resolution_fps[SCREEN_MSG_LEN];
+    char depth_codec[SCREEN_MSG_LEN];
+    char lens_model[SCREEN_MSG_LEN];
+    char lens_capture[SCREEN_MSG_LEN];
 } screen_msg_t;
 
 typedef struct 
 {
     uint32_t frameSize;
+    uint32_t allocSize;
+    uint8_t aspectX;        /* MLP: sensor columns / rows per raw pixel (from RAWC), 1:1 if unknown */
+    uint8_t aspectY;
     void *frameBuffer;
     void *frameBufferAligned;
     screen_msg_t messages;
@@ -149,6 +173,8 @@ typedef struct
     uint16_t bitDepth;
     uint16_t blackLevel;
     uint16_t whiteLevel;
+    /* MLP8: position for the timeline, and the seek it belongs to */
+    uint32_t frameNo, frameTotal, fps1000, seekGen;
 } frame_buf_t;
 
 /* set up two queues - one with empty buffers and one with buffers to render */
@@ -202,7 +228,7 @@ static void mlv_play_next()
     {
         strncpy(mlv_play_next_filename, next.fullPath, sizeof(mlv_play_next_filename));
         mlv_play_stopfile = 1;
-        mlv_play_paused = 0;
+        /* MLP10b: stays paused, so clips can be browsed and played when found */
     }
 }
 
@@ -219,7 +245,7 @@ static void mlv_play_prev()
     {
         strncpy(mlv_play_next_filename, next.fullPath, sizeof(mlv_play_next_filename));
         mlv_play_stopfile = 1;
-        mlv_play_paused = 0;
+        /* MLP10b: stays paused, so clips can be browsed and played when found */
     }
 }
 
@@ -300,9 +326,31 @@ static void mlv_play_delete_request()
     mlv_play_show_dlg(0, "Stopping...");
 }
 
+/* MLP9: player files that belong to a clip (frame index, thumbnail) live in
+ * ML/DATA/<dir>/, named by a hash of the clip's path, not next to the clips */
+static void mlp_meta_path(char *out, int len, const char *clip, const char *dir, const char *ext)
+{
+    static int dirs_made = 0;
+    if (!dirs_made)
+    {
+        FIO_CreateDirectory("ML/DATA");
+        FIO_CreateDirectory("ML/DATA/MLPIDX");
+        FIO_CreateDirectory("ML/DATA/MLPTHUMB");
+        dirs_made = 1;
+    }
+    snprintf(out, len, "ML/DATA/%s/%08X.%s", dir, mlpe_fnv(clip, strlen(clip)), ext);
+}
+
 /* returns 1 on success, 0 on failure */
 static int mlv_play_delete_work(char *filename)
 {
+    {
+        char meta[64];
+        mlp_meta_path(meta, sizeof(meta), filename, "MLPIDX", "IDX");
+        FIO_RemoveFile(meta);
+        mlp_meta_path(meta, sizeof(meta), filename, "MLPTHUMB", "THM");
+        FIO_RemoveFile(meta);
+    }
     uint32_t size = 0;
     uint32_t state = 0;
     uint32_t seq_number = 0;
@@ -312,14 +360,12 @@ static int mlv_play_delete_work(char *filename)
     /* original extension, to be used as read-only */
     const char* main_ext = filename + strlen(filename) - 3;
     
-    trace_write(mlv_play_trace_ctx, "[Delete] Delete request for: '%s'", filename);
     
     strncpy(current_file, filename, sizeof(current_file));
     
     /* file does not exist. the specified base file must exist, so abort */
     if(FIO_GetFileSize(filename, &size))
     {
-        trace_write(mlv_play_trace_ctx, "  Does not exist!");
         return 0;
     }
     
@@ -387,35 +433,29 @@ static int mlv_play_delete_work(char *filename)
                 if (current_file[0] != filename[0])
                 {
                     /* non-MLV files can't be spanned, do not delete the file with the same name from the other card */
-                    trace_write(mlv_play_trace_ctx, "[Delete] Skip drive: '%s'", current_file);
                     continue;
                 }
             }
             
-            trace_write(mlv_play_trace_ctx, "[Delete] Next file: '%s'", current_file);
             
             /* check if file exists */
             if(FIO_GetFileSize(current_file, &size))
             {
                 if (state == 0 && current_file[0] == filename[0])
                 {
-                    trace_write(mlv_play_trace_ctx, "[Delete] main file does not exist '%s'", current_file);
                     return 0;
                 }
                 continue;
             }
 
-            trace_write(mlv_play_trace_ctx, "  existing, deleting");
             
             /* if existing, try to delete and set fail flag if that doesnt work */
             if(FIO_RemoveFile(current_file))
             {
-                trace_write(mlv_play_trace_ctx, "  FAILED");
                 return 0;
             }
             else
             {
-                trace_write(mlv_play_trace_ctx, "  deleted");
             }
         }
         
@@ -444,7 +484,6 @@ static int mlv_play_delete()
 
     /* delete the files */
     int ok = mlv_play_delete_work(current.fullPath);
-    trace_write(mlv_play_trace_ctx, "[Delete] returned %s", ok ? "success" : "FAILURE");
 
     /* check which of the files is available and play it */
     if(strlen(next.fullPath))
@@ -477,14 +516,29 @@ static void mlv_play_delete_if_requested()
 
 static void mlv_play_osd_quality(char *msg, uint32_t msg_len, uint32_t selected)
 {
+    /* MLP test build: four steps, color / fast with the hardware 16-bit decoder output,
+     * then color14 / fast14 with the old 14-bit packed output (LJ92 clips only) */
     if(selected)
     {
-        mlv_play_quality = MOD(mlv_play_quality + 1, 2);
+        /* MLP5: engine (hw resize) -> engine (cpu copy) -> color -> fast -> color14 -> fast14 -> ... */
+        int cur = mlv_play_engine ? (mlv_play_hw_resize ? 0 : 1) : 2 + mlv_play_quality + (mlv_play_hw16 ? 0 : 2);
+        int next = (cur + 1) % 6;
+        mlv_play_engine = (next <= 1);
+        mlv_play_hw_resize = (next == 0);
+        if (mlv_play_engine && mlpe.ok < 0) mlpe.ok = 0;    /* try again */
+        if (mlv_play_hw_resize && mlpr.ok < 0) mlpr.ok = 0;
+        int state = next >= 2 ? next - 2 : 0;
+        mlv_play_quality = state & 1;
+        mlv_play_hw16 = (state & 2) ? 0 : 1;
     }
     
     if(msg)
     {
-        snprintf(msg, msg_len, mlv_play_quality?"fast":"color");
+        if (mlv_play_engine)
+            snprintf(msg, msg_len, "%s%s", mlpe.ok < 0 ? "engine(off)" : "engine",
+                     !mlv_play_hw_resize ? " cpu" : mlpr.ok < 0 ? " rsz off" : " hw");
+        else
+            snprintf(msg, msg_len, "%s%s", mlv_play_quality?"fast":"color", mlv_play_hw16?"":"14");
     }
 }
 
@@ -647,7 +701,7 @@ static uint32_t mlv_play_osd_draw()
     uint32_t y_offset = 28;
 
     /* undraw last drawn OSD item */
-    static char osd_line[64] = "";
+    static char osd_line[128] = "";
     
     uint32_t w = bmp_string_width(FONT_LARGE, osd_line);
     uint32_t h = fontspec_height(FONT_LARGE);
@@ -741,6 +795,10 @@ static void mlv_play_osd_act(void *handler)
         }
     }
 }
+
+static void mlv_play_diag(const char *line);
+
+#include "mlp_ui.h"
 
 static void mlv_play_osd_task(void *priv)
 {
@@ -942,10 +1000,15 @@ static mlv_xref_hdr_t *mlv_play_load_index(char *base_filename)
     char filename[128];
     FILE *in_file = NULL;
 
-    strncpy(filename, base_filename, sizeof(filename));
-    strcpy(&filename[strlen(filename) - 3], "IDX");
-    
+    /* MLP9: ML/DATA/MLPIDX first; an old index next to the clip is still used */
+    mlp_meta_path(filename, sizeof(filename), base_filename, "MLPIDX", "IDX");
     in_file = FIO_OpenFile(filename, O_RDONLY | O_SYNC);
+    if (!in_file)
+    {
+        strncpy(filename, base_filename, sizeof(filename));
+        strcpy(&filename[strlen(filename) - 3], "IDX");
+        in_file = FIO_OpenFile(filename, O_RDONLY | O_SYNC);
+    }
     
     if (!in_file)
     {
@@ -1000,8 +1063,8 @@ static void mlv_play_save_index(char *base_filename, mlv_file_hdr_t *ref_file_hd
     char filename[128];
     FILE *out_file = NULL;
 
-    strncpy(filename, base_filename, sizeof(filename));
-    strcpy(&filename[strlen(filename) - 3], "IDX");
+    /* MLP9: not next to the clips */
+    mlp_meta_path(filename, sizeof(filename), base_filename, "MLPIDX", "IDX");
     
     out_file = FIO_CreateFile(filename);
     
@@ -1395,91 +1458,447 @@ static void mlv_play_close_chunks(FILE **chunk_files, uint32_t chunk_count)
     }
 }
 
-/* just don't run it on overexposed footage :) */
-static void check_dup_frame(frame_buf_t *buffer)
+/* MLP renderer state: tables rebuilt only when the geometry changes */
+static struct mlp_lut mlp_lut;
+static struct mlp_col *mlp_cols = NULL;
+static int16_t *mlp_rows = NULL;
+static struct
 {
-    /* extremely unlikely to get identical values
-     * in subsequent frames, because of the noise
-     * exception: overexposed areas
-     * checking a small number of pixels should be
-     * enough for non-overexposed footage, and very fast */
+    int xres, yres, bpp;
+    int width, height, pitch;
+    int y1, y2;
+    int sx, sy, tx, ty;
+    void *vram;
+} mlp_geo;
 
-    struct sample
+static void mlp_free_tables()
+{
+    if (mlp_cols)
     {
-        int pixels[5][5];
-    } __attribute__((packed));
-
-    /* store a small sample from current frame and also last 3 frames */
-    static struct sample prev_samples[4] = {
-        { { { -1 } } },
-        { { { -2 } } },
-        { { { -3 } } },
-        { { { -4 } } },
-    };
-
-    prev_samples[3] = prev_samples[2];
-    prev_samples[2] = prev_samples[1];
-    prev_samples[1] = prev_samples[0];
-
-    /* sample the current frame (all channels) */
-    for (int i = -2; i <= 2; i++)
+        free(mlp_cols);
+        mlp_cols = NULL;
+    }
+    if (mlp_rows)
     {
-        for (int j = -2; j <= 2; j++)
-        {
-            prev_samples[0].pixels[i+2][j+2] = 
-                raw_get_pixel_ex(
-                    buffer->frameBufferAligned,
-                    buffer->xRes / 2 + j * 49,
-                    buffer->yRes / 2 + i * 49
-                );
-        }
+        free(mlp_rows);
+        mlp_rows = NULL;
+    }
+    memset(&mlp_geo, 0, sizeof(mlp_geo));
+    mlp_lut.bpp = 0;
+}
+
+/* RAW (10/12/14 packed or 16-bit) -> LCD YUV buffer; returns 0 if it cannot render this frame */
+static int mlp_render(frame_buf_t *buffer)
+{
+    int bpp = buffer->bitDepth;
+    if (bpp != 10 && bpp != 12 && bpp != 14 && bpp != 16)
+    {
+        return 0;
     }
 
-    /* compare current frame with past samples */
-    for (int i = 1; i <= 3; i++)
+    struct vram_info *vram = get_yuv422_vram();
+    if (!vram || !vram->vram || vram->width < 2 || vram->height < 1)
     {
-        if (memcmp(&prev_samples[0], &prev_samples[i], sizeof(prev_samples[0])) == 0)
+        return 0;
+    }
+
+    int width = vram->width;
+    int height = vram->height;
+    int pitch = vram->pitch;
+    int words = width / 2;
+    int y1 = COERCE(BM2LV_Y(os.y0), 0, height);
+    int y2 = COERCE(BM2LV_Y(os.y_max), 0, height);
+
+    if (!mlp_cols || !mlp_rows ||
+        mlp_geo.xres != buffer->xRes || mlp_geo.yres != buffer->yRes || mlp_geo.bpp != bpp ||
+        mlp_geo.width != width || mlp_geo.height != height || mlp_geo.pitch != pitch ||
+        mlp_geo.y1 != y1 || mlp_geo.y2 != y2 || mlp_geo.vram != vram->vram ||
+        mlp_geo.sx != lv2raw.sx || mlp_geo.sy != lv2raw.sy ||
+        mlp_geo.tx != lv2raw.tx || mlp_geo.ty != lv2raw.ty)
+    {
+        mlp_free_tables();
+
+        mlp_cols = malloc(words * sizeof(struct mlp_col));
+        mlp_rows = malloc(height * sizeof(int16_t));
+        int *raw_x = malloc(words * sizeof(int));
+        if (!mlp_cols || !mlp_rows || !raw_x)
         {
-            printf("Duplicate frame (%d)\n", i);
+            if (raw_x) free(raw_x);
+            mlp_free_tables();
+            return 0;
+        }
+
+        /* one RGGB cell per UYVY word (two display pixels), as the core preview */
+        for (int k = 0; k < words; k++)
+        {
+            raw_x[k] = LV2RAW_X(2 * k);
+        }
+        mlp_cols_build(mlp_cols, raw_x, words, buffer->xRes, bpp);
+        free(raw_x);
+
+        for (int y = 0; y < height; y++)
+        {
+            int yr = LV2RAW_Y(y) & ~1;
+            mlp_rows[y] = (y >= y1 && y < y2 && yr >= 0 && yr <= buffer->yRes - 2) ? yr : -1;
+        }
+
+        /* black once; lines outside the picture are not touched again */
+        memset(vram->vram, 0, height * pitch);
+
+        mlp_geo.xres = buffer->xRes;
+        mlp_geo.yres = buffer->yRes;
+        mlp_geo.bpp = bpp;
+        mlp_geo.width = width;
+        mlp_geo.height = height;
+        mlp_geo.pitch = pitch;
+        mlp_geo.y1 = y1;
+        mlp_geo.y2 = y2;
+        mlp_geo.vram = vram->vram;
+        mlp_geo.sx = lv2raw.sx;
+        mlp_geo.sy = lv2raw.sy;
+        mlp_geo.tx = lv2raw.tx;
+        mlp_geo.ty = lv2raw.ty;
+    }
+
+    mlp_lut_update(&mlp_lut, bpp, buffer->blackLevel, buffer->whiteLevel, log2f);
+
+    /* the frame was written by DMA (card or decoder): drop stale cache lines before reading it cached */
+    sync_caches();
+
+    const uint8_t *src = CACHEABLE(buffer->frameBufferAligned);
+    uint32_t row_bytes = mlp_row_bytes(buffer->xRes, bpp);
+    int gray = (mlv_play_quality == RAW_PREVIEW_GRAY_ULTRA_FAST);
+
+    for (int y = y1; y < y2; y++)
+    {
+        int yr = mlp_rows[y];
+        if (yr < 0)
+        {
+            continue;
+        }
+        const uint16_t *row0 = (const uint16_t *)(src + yr * row_bytes);
+        const uint16_t *row1 = (const uint16_t *)(src + (yr + 1) * row_bytes);
+        mlp_render_line((uint32_t *)(vram->vram + y * pitch), row0, row1, mlp_cols, words, bpp, &mlp_lut, gray);
+    }
+
+    /* write the YUV lines out for the display DMA */
+    sync_caches();
+    return 1;
+}
+
+/* MLP5: engine output -> LCD buffer on Canon's resizer (filtered, no CPU pass).
+ * Returns 1 if the resizer wrote the picture. */
+static int mlpe_blit_hw(frame_buf_t *buffer, struct vram_info *vram, int y1, int y2, int clear, uint32_t layout)
+{
+    int width = vram->width;
+    int pitch = vram->pitch;
+    uint8_t *base = vram->vram;
+    if (pitch & 3) return 0;
+
+    /* the visible part of the engine output: clip size, cut to whole strips.
+     * MLP5c: d = 2 when the engine made a half size picture (raw coordinates / 2) */
+    int d = mlpe.dec == 2 ? 2 : 1;
+    int vis_w = MIN(buffer->xRes, mlpe.out_w * d);
+    int vis_h = MIN(buffer->yRes, mlpe.out_h * d);
+    if (d == 2) { vis_w = MIN(vis_w, mlpe.w * 2); vis_h = MIN(vis_h, mlpe.h * 2); }
+    if (mlpe.valid_w) { vis_w = MIN(vis_w, mlpe.valid_w * d); vis_h = MIN(vis_h, mlpe.valid_h * d); }
+
+    /* where the picture goes on the LCD; x in steps of 16 px (32 bytes) for the DMA */
+    int dx0 = COERCE(RAW2LV_X(0), 0, width);
+    int dx1 = COERCE(RAW2LV_X(vis_w), 0, width);
+    int dy0 = COERCE(RAW2LV_Y(0), y1, y2);
+    int dy1 = COERCE(RAW2LV_Y(vis_h), y1, y2);
+    dx0 = (dx0 + 15) & ~15;
+    dx1 &= ~15;
+    if (dx1 - dx0 < 64 || dy1 - dy0 < 32) return 0;
+
+    /* the matching source rectangle in engine output pixels (zoomed in: only part of the frame) */
+    int ow = vis_w / d, oh = vis_h / d;
+    int sx0 = (COERCE(LV2RAW_X(dx0), 0, vis_w) / d) & ~15;
+    int sx1 = (COERCE(LV2RAW_X(dx1), 0, vis_w) / d) & ~1;
+    int sy0 = COERCE(LV2RAW_Y(dy0), 0, vis_h) / d;
+    int sy1 = COERCE(LV2RAW_Y(dy1), 0, vis_h) / d;
+
+    /* MLP8: full screen: the whole picture as large as the LCD allows, aspect kept */
+    if (mlv_play_fullscreen && !mlv_play_zoom)
+    {
+        int W = width, H = vram->height;
+        uint64_t pw = (uint64_t) vis_w * MAX(buffer->aspectX, 1);
+        uint64_t ph = (uint64_t) vis_h * MAX(buffer->aspectY, 1);
+        int dw, dh;
+        if (pw * H > ph * W) { dw = W; dh = (int)(ph * W / pw); }
+        else { dh = H; dw = (int)(pw * H / ph); }
+        dw &= ~15; dh &= ~1;
+        dx0 = ((W - dw) / 2) & ~15; dx1 = dx0 + dw;
+        dy0 = ((H - dh) / 2) & ~1;  dy1 = dy0 + dh;
+        sx0 = 0; sx1 = ow & ~1; sy0 = 0; sy1 = oh;
+        y1 = 0; y2 = H;
+        if (dx1 - dx0 < 64 || dy1 - dy0 < 32) return 0;
+    }
+    sx1 = MIN(sx1, ow); sy1 = MIN(sy1, oh);
+    if (sx1 - sx0 < 32 || sy1 - sy0 < 16) return 0;
+
+    /* MLP7: into the buffer that is not on screen, then flip at the display's pace */
+    int dbuf = 0;
+    if (mlv_play_dbuf && mlpd.ok >= 0 && pitch == width * 2)
+    {
+        uint32_t *key = 0;
+        uint8_t *back = mlpd_back(vram->vram, width, vram->height, &key);
+        if (back)
+        {
+            base = back;
+            dbuf = 1;
+            if (!mlpd.active) { mlpd.key[0] = mlpd.key[1] = 0; }
+            clear = (*key != layout) || (layout == 0);
+            *key = layout;
         }
     }
+    if (!dbuf) mlpd_stop();
+
+    if (clear)
+    {
+        /* black around the picture, once per layout and buffer; written back before the DMA */
+        if (dbuf)
+        {
+            memset(base, 0, vram->height * pitch);
+        }
+        else for (int y = y1; y < y2; y++)
+        {
+            memset(base + y * pitch, 0, width * 2);
+        }
+        sync_caches();
+    }
+
+    uint8_t *src = (uint8_t *) mlpe.out + sy0 * mlpe.out_pitch + sx0 * 2;
+    uint8_t *dst = base + dy0 * pitch + dx0 * 2;
+    if (!mlpr_resize(src, mlpe.out_pitch / 2, sx1 - sx0, sy1 - sy0, dst, pitch / 2, dx1 - dx0, dy1 - dy0))
+    {
+        return 0;
+    }
+    if (dbuf) mlpd_flip();
+    return 1;
+}
+
+/* MLP4: engine output (UYVY, signed chroma like the LCD) -> LCD buffer;
+ * MLP5: on Canon's resizer when it works, else nearest neighbour on the CPU */
+static int mlpe_blit(frame_buf_t *buffer)
+{
+    struct vram_info *vram = get_yuv422_vram();
+    if (!vram || !vram->vram || vram->width < 2 || vram->height < 1)
+    {
+        return 0;
+    }
+    int width = vram->width;
+    int height = vram->height;
+    int pitch = vram->pitch;
+    int words = width / 2;
+    int y1 = COERCE(BM2LV_Y(os.y0), 0, height);
+    int y2 = COERCE(BM2LV_Y(os.y_max), 0, height);
+
+    /* black outside the picture: only when the layout changes (MLP4e) */
+    static uint32_t last_key = 0;
+    static int last_hw = -1;
+    if (mlv_play_fullscreen && !mlv_play_zoom && mlv_play_hw_resize) { y1 = 0; y2 = height; }
+    uint32_t layout = (mlv_play_fullscreen << 30) ^ (buffer->xRes << 20) ^ (buffer->yRes << 8) ^ y1 ^ (y2 << 12) ^ lv2raw.sy ^ lv2raw.tx ^ (lv2raw.ty << 4) ^ (mlpe.dec << 28) ^ (mlpe.valid_w << 14) ^ (mlpe.valid_h << 2);
+    uint32_t key = (uint32_t) vram->vram ^ layout;
+    int clear = (key != last_key);
+    last_key = key;
+
+    if (mlv_play_hw_resize && mlpr.ok >= 0)
+    {
+        if (mlpe_blit_hw(buffer, vram, y1, y2, clear || last_hw != 1, layout))
+        {
+            last_hw = 1;
+            return 1;
+        }
+    }
+    /* the CPU copy draws into Canon's buffer: show that one again */
+    mlpd_stop();
+    if (last_hw != 0) clear = 1;
+    last_hw = 0;
+
+    static int16_t col[1024];
+    if (words > (int) COUNT(col)) words = COUNT(col);
+    int d = mlpe.dec == 2 ? 2 : 1;
+    int out_words = (d == 2 ? mlpe.w : mlpe.out_w) / 2;
+    out_words = MIN(out_words, mlpe.out_w / 2);
+    if (mlpe.valid_w) out_words = MIN(out_words, mlpe.valid_w / 2);
+    for (int k = 0; k < words; k++)
+    {
+        int x = LV2RAW_X(2 * k) / 2 / d;
+        col[k] = (x >= 0 && x < out_words && 2 * x * d < buffer->xRes) ? x : -1;
+    }
+
+    const uint32_t *src = CACHEABLE(mlpe.out);
+    int src_pitch_words = mlpe.out_pitch / 4;
+    sync_caches();      /* the engine wrote by DMA */
+    for (int y = y1; y < y2; y++)
+    {
+        uint32_t *dst_row = (uint32_t *)(vram->vram + y * pitch);
+        int yr = LV2RAW_Y(y);
+        if (yr >= 0) yr /= d;
+        if (yr < 0 || yr * d >= buffer->yRes || yr >= mlpe.out_h || (mlpe.valid_h && yr >= mlpe.valid_h))
+        {
+            if (clear) memset(dst_row, 0, words * 4);
+            continue;
+        }
+        const uint32_t *s = src + yr * src_pitch_words;
+        for (int k = 0; k < words; k++)
+        {
+            int x = col[k];
+            dst_row[k] = (x >= 0) ? s[x] : 0;
+        }
+    }
+    sync_caches();
+    return 1;
 }
 
 static void mlv_play_render_frame(frame_buf_t *buffer)
 {
+    static int frame_logs = 0;
+    if (frame_logs < 20)
+    {
+        char fb[160];
+        snprintf(fb, sizeof(fb), "FRAME render bpp=%d x=%d y=%d engine=%d ok=%d raw_twk=%d\n",
+                 (int) buffer->bitDepth, (int) buffer->xRes, (int) buffer->yRes,
+                 (int) mlv_play_engine, (int) mlpe.ok, (int) raw_twk_available());
+        mlv_play_diag(fb);
+        frame_logs++;
+    }
     raw_info.buffer = buffer->frameBufferAligned;
     raw_info.bits_per_pixel = buffer->bitDepth;
     raw_info.black_level = buffer->blackLevel;
     raw_info.white_level = buffer->whiteLevel;
     raw_set_geometry(buffer->xRes, buffer->yRes, 0, 0, 0, 0);
 
-    /* fixme: read aspect ratio from metadata */
-    raw_force_aspect_ratio(1, 1);
-    
+    /* MLP: aspect ratio from the RAWC block (1:1 if the clip has none) */
+    raw_force_aspect_ratio(MAX(buffer->aspectX, 1), MAX(buffer->aspectY, 1));
+
     if(raw_twk_available())
     {
+        mlpd_stop();
         raw_twk_render_ex(buffer->frameBufferAligned, buffer->xRes, buffer->yRes, buffer->bitDepth, mlv_play_quality, buffer->blackLevel);
     }
     else
     {
-        raw_preview_fast_ex((void*)-1,(void*)-1,-1,-1,mlv_play_quality);
-
-        if (!mlv_play_paused)
+        int engine_done = 0;
+        if (mlv_play_engine && mlpe.ok >= 0)
         {
-            check_dup_frame(buffer);
+            if (mlpe_develop(buffer->frameBufferAligned, buffer->xRes, buffer->yRes, buffer->bitDepth, buffer->blackLevel, buffer->whiteLevel))
+            {
+                engine_done = mlpe_blit(buffer);
+            }
+        }
+
+        if (!engine_done)
+        {
+            mlpd_stop();
+            if (!mlp_render(buffer))
+            {
+                /* Old path (14-bit only). */
+                raw_preview_fast_ex((void*)-1,(void*)-1,-1,-1,mlv_play_quality);
+            }
         }
     }
 }
 
+/* Keep recording settings separate, rather than wrapping concatenated text. */
+static void mlp_video_info(screen_msg_t *m, const char *filename, uint32_t x, uint32_t y,
+                           uint32_t fps100, uint32_t bits, uint16_t video_class)
+{
+    memset(m, 0, sizeof(*m));
+    const char *base = strrchr(filename, '/');
+    snprintf(m->topLeft, SCREEN_MSG_LEN, "%s", base ? base + 1 : filename);
+    char *dot = strrchr(m->topLeft, '.');
+    if (dot) *dot = 0;
+    if (fps100)
+        snprintf(m->resolution_fps, SCREEN_MSG_LEN, "%dx%d   %d.%02d fps", x, y, fps100 / 100, fps100 % 100);
+    else
+        snprintf(m->resolution_fps, SCREEN_MSG_LEN, "%dx%d", x, y);
+
+    int lj92 = video_class & MLV_VIDEO_CLASS_FLAG_LJ92;
+    int lzma = video_class & MLV_VIDEO_CLASS_FLAG_LZMA;
+    int delta = video_class & MLV_VIDEO_CLASS_FLAG_DELTA;
+    const char *codec = lj92 && lzma ? "LJ92 / LZMA" : lj92 ? "Lossless LJ92" :
+                        lzma ? "Lossless LZMA" : delta ? "Delta coding" : "Uncompressed";
+    snprintf(m->depth_codec, SCREEN_MSG_LEN, "%d-bit   %s%s", bits, codec,
+             delta && (lj92 || lzma) ? " + Delta" : "");
+}
+
+static void mlp_lens_info(screen_msg_t *m, const mlv_lens_hdr_t *lens)
+{
+    /* The on-disk string may occupy all 32 bytes without a terminator. */
+    memcpy(m->lens_model, lens->lensName, sizeof(lens->lensName));
+    m->lens_model[sizeof(lens->lensName)] = 0;
+    unsigned mode = lens->autofocusMode;
+    const char *focus = (mode & 0x0F) == AF_MODE_MANUAL_FOCUS ? "MF" :
+                        mode == AF_MODE_AI_SERVO ? "AI Servo" : mode == AF_MODE_AI_FOCUS ? "AI Focus" : "AF";
+    if (lens->focalLength)
+        snprintf(m->lens_capture, SCREEN_MSG_LEN, "%d mm   %s", lens->focalLength, focus);
+    else
+        snprintf(m->lens_capture, SCREEN_MSG_LEN, "%s", focus);
+}
+
+/* MLP8: clip info text; only drawn while paused (it cost frames while playing) */
+static void mlp_draw_info(const screen_msg_t *m)
+{
+    const int left = 25, right = 696, width = right - left;
+    const int meta_step = fontspec_height(FONT_MED) + 3;
+    const int meta_y = 43;
+    int video_width = COERCE(MAX(bmp_string_width(FONT_MED, m->resolution_fps),
+                                 bmp_string_width(FONT_MED, m->depth_codec)), 220, 334);
+    int lens_width = width - video_width - 18;
+    int ph = meta_y + 2 * meta_step + 7;
+    if (mlpu_info_shown > ph) bmp_fill(COLOR_EMPTY, 0, ph, 720, mlpu_info_shown - ph);
+    mlpu_card(MLPU_SURFACE, 12, 5, 696, ph - 5);
+    mlpu_card(MLPU_ACCENT, 24, 15, 70, 24);
+    bmp_printf(FONT(FONT_SMALL, COLOR_BLACK, MLPU_ACCENT) | FONT_ALIGN_CENTER, 59, 21, "PAUSED");
+    mlpu_print_clipped(FONT(FONT_MED, COLOR_WHITE, MLPU_SURFACE), 106, 14, 333, m->topLeft);
+    mlpu_print_clipped(FONT(FONT_MONO_20, MLPU_MUTED, MLPU_SURFACE) | FONT_ALIGN_RIGHT, right, 15, 246, m->topRight);
+    uint32_t video_font = FONT(FONT_MED, COLOR_WHITE, MLPU_SURFACE);
+    uint32_t lens_font = video_font | FONT_ALIGN_RIGHT;
+    mlpu_print_clipped(video_font, left, meta_y, video_width, m->resolution_fps);
+    mlpu_print_clipped(video_font, left, meta_y + meta_step, video_width, m->depth_codec);
+    mlpu_print_clipped(lens_font, right, meta_y, lens_width, m->lens_model);
+    mlpu_print_clipped(lens_font, right, meta_y + meta_step, lens_width, m->lens_capture);
+    mlpu_info_shown = ph;
+}
+
+static void mlp_clear_info(void)
+{
+    if (!mlpu_info_shown) return;
+    bmp_fill(COLOR_EMPTY, 0, 0, 720, mlpu_info_shown);
+    mlpu_info_shown = 0;
+}
+
 static void mlv_play_render_task(uint32_t priv)
 {
-    uint32_t redraw_loop = 0;
-    
     frame_buf_t *buffer_paused = NULL;
+    frame_buf_t *paused_shown = NULL;      /* MLP10d: buffer_paused is on screen */
+    uint32_t paused_t = 0;
+    int diag_r = 0;
+    int play_logs = 0;
+    int last_paused = -1;
+    mlv_play_diag("RENDER start\n");
     
     TASK_LOOP
     {
         frame_buf_t *buffer;
+        if (diag_r < 8)
+        {
+            char rb[128];
+            snprintf(rb, sizeof(rb), "RENDER loop gui=%d paused=%d abort=%d\n",
+                     (int) gui_state, (int) mlv_play_paused, (int) mlv_play_render_abort);
+            mlv_play_diag(rb);
+            diag_r++;
+        }
+        if ((int) mlv_play_paused != last_paused)
+        {
+            char pb[64];
+            snprintf(pb, sizeof(pb), "PAUSED %d -> %d\n", last_paused, (int) mlv_play_paused);
+            mlv_play_diag(pb);
+            last_paused = (int) mlv_play_paused;
+        }
         
         /* signal to stop rendering */
         if(mlv_play_render_abort)
@@ -1492,24 +1911,90 @@ static void mlv_play_render_task(uint32_t priv)
         {
             break;
         }
+
+        /* MLP: the OSD task could not be created (task limit): service the
+         * control bar / keys here. */
+        if (mlpu_osd_in_render && !mlpu_osd_step(1))
+        {
+            break;
+        }
+
+        /* MLP8: the grid view uses the screen and the engine */
+        if (mlpu_grid_active)
+        {
+            if (buffer_paused)
+            {
+                msg_queue_post(mlv_play_queue_empty, (uint32_t) buffer_paused);
+                buffer_paused = NULL;
+            }
+            mlpd_stop();
+            paused_shown = NULL;
+            mlpu_render_parked = 1;
+            msleep(20);
+            continue;
+        }
+        mlpu_render_parked = 0;
+
+        /* MLP8: a seek while paused: show the frame from the new position */
+        if (buffer_paused && buffer_paused->seekGen != mlv_play_seek_gen)
+        {
+            msg_queue_post(mlv_play_queue_empty, (uint32_t) buffer_paused);
+            buffer_paused = NULL;
+        }
         
         if(mlv_play_paused && !mlv_play_should_stop() && buffer_paused)
         {
-            mlv_play_render_frame(buffer_paused);
-            msleep(100);
+            /* MLP10d: drawn once (again only if the screen was cleared); the OSD task draws all text */
+            if (paused_shown != buffer_paused || mlpu_video_dirty || get_ms_clock() - paused_t > 1000)
+            {
+                mlpu_video_dirty = 0;
+                if (diag_r < 16)
+                {
+                    char rb[128];
+                    snprintf(rb, sizeof(rb), "RENDER paused_frame frame=%d seekGen=%d gen=%d\n",
+                             (int) buffer_paused->frameNo, (int) buffer_paused->seekGen,
+                             (int) mlv_play_seek_gen);
+                    mlv_play_diag(rb);
+                    diag_r++;
+                }
+                mlv_play_render_frame(buffer_paused);
+                mlpu_publish(buffer_paused);
+                paused_shown = buffer_paused;
+                paused_t = get_ms_clock();
+            }
+            msleep(20);
             continue;
         }
         
         /* is there something to render? */
-        if(msg_queue_receive(mlv_play_queue_render, &buffer, 50))
+        if(msg_queue_receive(mlv_play_queue_render, &buffer, mlpu_osd_in_render ? 5 : 50))
         {
+            continue;
+        }
+        if (diag_r < 16)
+        {
+            char rb[128];
+            snprintf(rb, sizeof(rb), "RENDER got frame seekGen=%d gen=%d paused=%d\n",
+                     (int) buffer->seekGen, (int) mlv_play_seek_gen, (int) mlv_play_paused);
+            mlv_play_diag(rb);
+            diag_r++;
+        }
+
+        /* MLP8: frames read before a seek are dropped */
+        if (buffer->seekGen != mlv_play_seek_gen)
+        {
+            msg_queue_post(mlv_play_queue_empty, (uint32_t) buffer);
             continue;
         }
         
         /* if in pause mode, fetch a buffer for pause display and keep it */
         if(mlv_play_paused)
         {
+            /* MLP10d: give back the one held so far (it leaked when frames
+             * arrived while switching clips paused: buffers ran out, playback died) */
+            if (buffer_paused) msg_queue_post(mlv_play_queue_empty, (uint32_t) buffer_paused);
             buffer_paused = buffer;
+            paused_shown = NULL;
             continue;
         }
         else if(buffer_paused)
@@ -1528,49 +2013,29 @@ static void mlv_play_render_task(uint32_t priv)
             break;
         }
 
+        if (play_logs < 30)
+        {
+            char pb[128];
+            snprintf(pb, sizeof(pb), "PLAY render start frame=%d gen=%d bpp=%d\n",
+                     (int) buffer->frameNo, (int) buffer->seekGen, (int) buffer->bitDepth);
+            mlv_play_diag(pb);
+        }
         mlv_play_render_frame(buffer);
-        
-        /* if info display is requested, paint it. todo: thats OSD stuff, so it should be removed from here */
-        if(mlv_play_info)
+        if (play_logs < 30)
         {
-            /* a simple way of forcing a redraw */
-            if(mlv_play_info == 2)
-            {
-                redraw_loop = 0;
-                mlv_play_info = 1;
-            }
-            
-            /* cheap redraw every time, sometimes do a more expensive clearing too */
-            if(redraw_loop % 10)
-            {
-                bmp_printf(FONT(FONT_MED,COLOR_WHITE,COLOR_BG), 0, 0, buffer->messages.topLeft);
-                bmp_printf(FONT(FONT_MED,COLOR_WHITE,COLOR_BG) | FONT_ALIGN_RIGHT, os.x_max, 0, buffer->messages.topRight);
-                bmp_printf(FONT(FONT_MED,COLOR_WHITE,COLOR_BG), 0, font_med.height, buffer->messages.botLeft);
-                bmp_printf(FONT(FONT_MED,COLOR_WHITE,COLOR_BG) | FONT_ALIGN_RIGHT, os.x_max, font_med.height, buffer->messages.botRight);
-                //bmp_printf(FONT(FONT_MED,COLOR_WHITE,COLOR_BG) | FONT_ALIGN_RIGHT, os.x_max, 2 * font_med.height, "pl: %d", mlv_playlist_entries);
-            }
-            else
-            {
-                BMP_LOCK
-                (
-                    bmp_idle_copy(0,1);
-                    bmp_draw_to_idle(1);
-                    bmp_fill(COLOR_BG, 0, 0, 720, 2 * font_med.height);
-                    bmp_printf(FONT(FONT_MED,COLOR_WHITE,COLOR_BG), 0, 0, buffer->messages.topLeft);
-                    bmp_printf(FONT(FONT_MED,COLOR_WHITE,COLOR_BG) | FONT_ALIGN_RIGHT, os.x_max, 0, buffer->messages.topRight);
-                    bmp_printf(FONT(FONT_MED,COLOR_WHITE,COLOR_BG), 0, font_med.height, buffer->messages.botLeft);
-                    bmp_printf(FONT(FONT_MED,COLOR_WHITE,COLOR_BG) | FONT_ALIGN_RIGHT, os.x_max, font_med.height, buffer->messages.botRight);
-                    bmp_draw_to_idle(0);
-                    bmp_idle_copy(1,0);
-                )
-            }
-            redraw_loop++;
+            char pb[128];
+            snprintf(pb, sizeof(pb), "PLAY render done frame=%d\n", (int) buffer->frameNo);
+            mlv_play_diag(pb);
         }
-        else
+        mlpu_publish(buffer);
+        if (play_logs < 30)
         {
-            redraw_loop = 0;
+            char pb[128];
+            snprintf(pb, sizeof(pb), "PLAY publish done frame=%d\n", (int) buffer->frameNo);
+            mlv_play_diag(pb);
+            play_logs++;
         }
-        
+
         /* finished displaying, requeue frame buffer for refilling */
         msg_queue_post(mlv_play_queue_empty, (uint32_t) buffer);
     }
@@ -1580,6 +2045,15 @@ static void mlv_play_render_task(uint32_t priv)
         msg_queue_post(mlv_play_queue_empty, (uint32_t) buffer_paused);
     }
     
+    /* only this task uses the MLP tables and the engine buffers */
+    mlp_free_tables();
+    mlpd_shutdown();
+    mlpe_shutdown();
+    mlpr_shutdown();
+    if (mlpu_osd_in_render)
+    {
+        mlpu_osd_finish();
+    }
     mlv_play_rendering = 0;
 }
 
@@ -1624,11 +2098,9 @@ static void mlv_play_clear_screen()
     vram_clear_lv();
     clrscr();
     
-    /* update OSD */
+    /* MLP10d: the OSD task redraws text and bar, the render task the paused frame */
+    mlpu_video_dirty = 1;
     msg_queue_post(mlv_play_queue_osd, (uint32_t) 0);
-    
-    /* force redraw of info lines */
-    mlv_play_info = mlv_play_info ? 2 : 0;
 }
 
 static void mlv_play_fps_tick(int expiry_value, void *priv)
@@ -1642,7 +2114,10 @@ static void mlv_play_fps_tick(int expiry_value, void *priv)
         return;
     }
 
-    //if (!mlv_play_paused)
+    /* MLP10c: no ticks while paused: a long pause filled the queue (100 ticks) and
+     * "All frames" off then skipped that many frames on resume, often to the end
+     * of the clip, which pauses again - the clip seemed not to resume */
+    if (!mlv_play_paused)
     {
         msg_queue_post(mlv_play_queue_fps, 0);
     }
@@ -1692,12 +2167,151 @@ static void mlv_play_start_fps_timer(uint32_t fps_nom, uint32_t fps_denom)
     /* reset counters */
     mlv_play_frame_div_pos = 0;
     mlv_play_timer_stop = 0;
-    mlv_play_frames_skipped = 0;
     
     /* and finally start timer in 1 us */
     SetHPTimerAfterNow(1, &mlv_play_fps_tick, &mlv_play_fps_tick, NULL);
 }
 
+
+/* MLP6: LJ92 decoding in its own task, so the card read of the next frame runs while
+ * Canon's decoder works on this one (they were one after the other in the reader: 25 + 20 ms).
+ * Two compressed buffers (slots); a slot's semaphore is held from the card read until the
+ * decoder has finished with it. Frames reach the render queue in order (one decoder task). */
+struct mlp_dec_job
+{
+    frame_buf_t *buffer;
+    struct memSuite *suite;
+    int slot, out_bpp, xres, yres, bpp_in, black, white;
+};
+static struct mlp_dec_job mlp_dec_jobs[2];
+static struct msg_queue *mlp_dec_queue = NULL;
+static struct semaphore *mlp_dec_slot_sem[2] = { NULL, NULL };
+static volatile int mlp_dec_task_state = 0;   /* 0 none, 1 running, 2 finished */
+
+static void mlp_dec_post_render(frame_buf_t *buffer)
+{
+    while (1)
+    {
+        if (msg_queue_post(mlv_play_queue_render, (uint32_t) buffer))
+        {
+            if (mlv_play_should_stop())
+            {
+                msg_queue_post(mlv_play_queue_empty, (uint32_t) buffer);
+                break;
+            }
+            msleep(10);
+        }
+        else
+        {
+            break;
+        }
+    }
+}
+
+static volatile int mlp_dec_broken = 0;       /* MLP6b: decoder task failed once: decode in the reader again */
+
+static void mlp_dec_task(void *unused)
+{
+    mlp_dec_task_state = 3;     /* alive */
+    while (1)
+    {
+        uint32_t msg = 0;
+        if (msg_queue_receive(mlp_dec_queue, &msg, 200))
+        {
+            continue;
+        }
+        if (msg == 0 || msg > 2) break;     /* 0: quit */
+        struct mlp_dec_job job = mlp_dec_jobs[msg - 1];   /* copy: the reader refills the slot once it is given back */
+        struct mlp_dec_job *j = &job;
+        frame_buf_t *buffer = j->buffer;
+
+        /* MLP5b: not while the engine job runs (shared C0F37xxx block) */
+        int hw_locked = mlp_hw_sem && take_semaphore(mlp_hw_sem, 1000) == 0;
+        lossless_decompress_raw(j->suite, buffer->frameBufferAligned, j->xres, j->yres, j->out_bpp);
+        if (hw_locked) give_semaphore(mlp_hw_sem);
+        give_semaphore(mlp_dec_slot_sem[j->slot]);
+
+        if (j->out_bpp == 16)
+        {
+            buffer->blackLevel = j->black << (16 - j->bpp_in);
+            buffer->whiteLevel = j->white << (16 - j->bpp_in);
+            buffer->bitDepth = 16;
+        }
+
+        if (mlv_play_should_stop())
+        {
+            msg_queue_post(mlv_play_queue_empty, (uint32_t) buffer);
+        }
+        else
+        {
+            mlp_dec_post_render(buffer);
+        }
+    }
+    mlp_dec_task_state = 2;
+}
+
+/* start once per file; returns 1 if the decoder task runs */
+static int mlp_dec_start(void)
+{
+    if (mlp_dec_broken) return 0;
+    if (mlp_dec_task_state == 1 || mlp_dec_task_state == 3) return 1;
+    if (!mlp_dec_queue) mlp_dec_queue = msg_queue_create("mlp_dec_q", 4);
+    for (int i = 0; i < 2; i++)
+        if (!mlp_dec_slot_sem[i]) mlp_dec_slot_sem[i] = create_named_semaphore("mlp_dec_slot", SEM_CREATE_UNLOCKED);
+    if (!mlp_dec_queue || !mlp_dec_slot_sem[0] || !mlp_dec_slot_sem[1]) return 0;
+    /* empty the queue (left over from a stopped file) */
+    uint32_t m;
+    while (!msg_queue_receive(mlp_dec_queue, &m, 1));
+    mlp_dec_task_state = 1;
+    /* MLP6b: Canon's decoder calls need a real stack (0x1000 was too small) */
+    task_create("mlp_dec_task", 0x1d, 0x4000, mlp_dec_task, NULL);
+    for (int i = 0; i < 50 && mlp_dec_task_state != 3; i++) msleep(10);
+    if (mlp_dec_task_state != 3)
+    {
+        mlp_dec_broken = 1;
+        return 0;
+    }
+    return 1;
+}
+
+/* wait until every queued frame is decoded and handed on, then end the task */
+static void mlp_dec_stop(void)
+{
+    if (mlp_dec_task_state != 3) { mlp_dec_task_state = 0; return; }
+    msg_queue_post(mlp_dec_queue, 0);
+    for (int i = 0; i < 300 && mlp_dec_task_state == 3; i++) msleep(10);
+    if (mlp_dec_task_state == 3) mlp_dec_broken = 1;
+    mlp_dec_task_state = 0;
+}
+
+#include "mlp_audio.h"
+
+static void mlv_play_diag(const char *line)
+{
+    FILE *f = FIO_CreateFileOrAppend("ML/LOGS/MLV_PLAY.LOG");
+    if (!f) return;
+    FIO_WriteFile(f, (void *) line, (uint32_t) strlen(line));
+    FIO_CloseFile(f);
+}
+
+extern int GetFreeMemForMalloc(void);
+extern int GetFreeMemForAllocateMemory(void);
+extern int get_task_info_by_id(int, int, void *);
+
+static int mlv_play_task_count(void)
+{
+    extern unsigned int task_max;
+    int n = 0;
+    unsigned char attr[0x40];
+    for (unsigned int id = 1; id <= task_max && id < 400; id++)
+    {
+        if (get_task_info_by_id(1, (int) id, attr) == 0)
+        {
+            n++;
+        }
+    }
+    return n;
+}
 
 static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_count)
 {
@@ -1706,6 +2320,7 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
     uint32_t frame_count = 0;
     mlv_xref_hdr_t *block_xref = NULL;
     mlv_lens_hdr_t lens_block = {0};
+    int have_lens = 0;
     mlv_rawi_hdr_t rawi_block = {0};
     mlv_wavi_hdr_t wavi_block = {0};
     mlv_rtci_hdr_t rtci_block = {0};
@@ -1713,12 +2328,20 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
 
     void *mlv_play_decomp_buf = NULL;
     struct memSuite *mlv_play_decomp_suite = NULL;
+    void *mlp_decomp_buf2 = NULL;               /* MLP6: second compressed buffer */
+    struct memSuite *mlp_decomp_suite2 = NULL;
+    int mlp_async = 0, mlp_slot = 0;
+    int mlp_force_p14 = 0;
+    int mlp_aspect_x = 1, mlp_aspect_y = 1;
 
     /* read footer information and update global variables, will seek automatically */
     if(chunk_count < 1 || !mlv_play_is_mlv(chunk_files[0]))
     {
         bmp_printf(FONT_LARGE, 30, 100, "Invalid MLV:", filename);
         bmp_printf(FONT_MED, 40, 100 + font_large.height + 1, filename);
+        beep();
+        msleep(1500);
+        mlv_play_render_abort = 1;
         return;
     }
     
@@ -1728,20 +2351,64 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
     {
         bmp_printf(FONT_LARGE, 30, 100, "Index error:", filename);
         bmp_printf(FONT_MED, 40, 100 + font_large.height + 1, filename);
+        beep();
+        msleep(1500);
+        mlv_play_render_abort = 1;
         return;
     }
 
     mlv_xref_t *xrefs = (mlv_xref_t *)&(((uint8_t*)block_xref)[sizeof(mlv_xref_hdr_t)]);
+
+    uint32_t vidf_count = 0;
+    for (uint32_t i = 0; i < block_xref->entryCount; i++)
+        if (xrefs[i].frameType == MLV_FRAME_VIDF) vidf_count++;
+    {
+        char buf[160];
+        snprintf(buf, sizeof(buf), "MLV %s entries=%d vidf=%d\n",
+                 filename, (int) block_xref->entryCount, (int) vidf_count);
+        mlv_play_diag(buf);
+    }
+    if (!vidf_count)
+    {
+        bmp_printf(FONT_LARGE, 30, 100, "No video frames:", filename);
+        bmp_printf(FONT_MED, 40, 100 + font_large.height + 1, filename);
+        beep();
+        msleep(1500);
+        mlv_play_render_abort = 1;
+        return;
+    }
     
     /* index building would print on screen */
+    mlv_play_diag("STEP clear_screen\n");
     mlv_play_clear_screen();
+    mlv_play_diag("STEP retry_paths\n");
+    mlp_retry_render_paths();
     
+    /* The index is time-sorted: WAVI need not precede the first VIDF. */
+    if (mlv_play_sound)
+    {
+        mlv_play_diag("STEP sound_prepare_begin\n");
+        mlpa_prepare(filename, chunk_files, chunk_count, xrefs, block_xref->entryCount);
+        {
+            char sb[128];
+            snprintf(sb, sizeof(sb), "STEP sound_prepare_done phase=%d clip=%d ok=%d\n",
+                     (int) mlpa_phase, (int) mlpa.clip, (int) mlpa.ok);
+            mlv_play_diag(sb);
+        }
+    }
+    else
+    {
+        mlv_play_diag("STEP sound_off\n");
+    }
+
     uint32_t block_xref_pos = 0;
     while(1)
     {
         /* after playback is finished, return to beginning and put into pause */
         if (block_xref_pos == block_xref->entryCount)
         {
+            mlp_retry_render_paths();
+
             /* reset counter */
             block_xref_pos = 0;
 
@@ -1750,6 +2417,39 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
             mlv_play_info = (mlv_play_info == 1 ? 2 : mlv_play_info);
 
             mlv_play_paused = 1;
+        }
+
+        /* MLP9c: seek to a video frame (timeline handle moved with the keys) */
+        if (mlv_play_seek_frame)
+        {
+            uint32_t want = mlv_play_seek_frame - 1, n = 0, target = block_xref->entryCount;
+            mlv_play_seek_frame = 0;
+            for (uint32_t i = 0; i < block_xref->entryCount; i++)
+            {
+                if (xrefs[i].frameType != MLV_FRAME_VIDF) continue;
+                if (n++ == want) { target = i; break; }
+            }
+            if (target < block_xref->entryCount)
+            {
+                block_xref_pos = target;
+                mlv_play_seek_gen++;
+                mlv_play_flush_queue(mlv_play_queue_fps);
+            }
+        }
+
+        /* MLP8: seek from the timeline: next video frame at or after that point */
+        if (mlv_play_seek_req)
+        {
+            uint32_t pm = mlv_play_seek_req - 1;
+            mlv_play_seek_req = 0;
+            uint32_t target = (uint32_t)((uint64_t) block_xref->entryCount * pm / 1000);
+            while (target < block_xref->entryCount && xrefs[target].frameType != MLV_FRAME_VIDF) target++;
+            if (target < block_xref->entryCount)
+            {
+                block_xref_pos = target;
+                mlv_play_seek_gen++;
+                mlv_play_flush_queue(mlv_play_queue_fps);
+            }
         }
 
         /* no not pause reader anymore, the renderer might still need a frame */
@@ -1764,8 +2464,22 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
             break;
         }
 
-        /* if in exact playback and this is a skippable VIDF frame */
-        if(mlv_play_exact_fps)
+        {
+            static int diag_loops = 0;
+            if (diag_loops < 12 && block_xref_pos < block_xref->entryCount)
+            {
+                char lb[160];
+                snprintf(lb, sizeof(lb), "LOOP pos=%d/%d type=%d file=%d\n",
+                         (int) block_xref_pos, (int) block_xref->entryCount,
+                         (int) xrefs[block_xref_pos].frameType,
+                         (int) xrefs[block_xref_pos].fileNumber);
+                mlv_play_diag(lb);
+                diag_loops++;
+            }
+        }
+
+        /* Pace audio clips even before SoundDev starts, so the first pass cannot outrun it. */
+        if(mlv_play_exact_fps || (mlv_play_sound && mlpa.clip && mlpa_phase == 2))
         {
             if (xrefs[block_xref_pos].frameType == MLV_FRAME_VIDF)
             {
@@ -1778,7 +2492,6 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
                     uint32_t temp = 0;
                     msg_queue_receive(mlv_play_queue_fps, &temp, 50);
 
-                    mlv_play_frames_skipped++;
                     block_xref_pos++;
                     continue;
                 }
@@ -1798,17 +2511,32 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
         FILE *in_file = chunk_files[in_file_num];
         
         /* use the common header structure to get file size */
+        /* MLP4d: read a whole VIDF header with the block header (one seek and one read less per frame) */
+        union { mlv_hdr_t hdr; mlv_vidf_hdr_t vidf; } hb;
         mlv_hdr_t buf;
+        int have_vidf = 0;
         
         FIO_SeekSkipFile(in_file, position, SEEK_SET);
-        if(FIO_ReadFile(in_file, &buf, sizeof(mlv_hdr_t)) != sizeof(mlv_hdr_t))
+        if(FIO_ReadFile(in_file, &hb, sizeof(hb)) == sizeof(hb))
         {
-            bmp_printf(FONT_MED, 30, 190, "File ends prematurely during block header");
-            beep();
-            msleep(1000);
-            break;
+            buf = hb.hdr;
+            have_vidf = !memcmp(buf.blockType, "VIDF", 4);
         }
-        FIO_SeekSkipFile(in_file, position, SEEK_SET);
+        else
+        {
+            FIO_SeekSkipFile(in_file, position, SEEK_SET);
+            if(FIO_ReadFile(in_file, &buf, sizeof(mlv_hdr_t)) != sizeof(mlv_hdr_t))
+            {
+                bmp_printf(FONT_MED, 30, 190, "File ends prematurely during block header");
+                beep();
+                msleep(1000);
+                break;
+            }
+        }
+        if (!have_vidf)
+        {
+            FIO_SeekSkipFile(in_file, position, SEEK_SET);
+        }
         
         /* special case: if first block read, reset frame count as all MLVI blocks frame count will get accumulated */
         if(block_xref_pos == 0)
@@ -1859,6 +2587,7 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
                 msleep(1000);
                 break;
             }
+            have_lens = 1;
         }
         else if(!memcmp(buf.blockType, "RTCI", 4))
         {
@@ -1883,6 +2612,21 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
             frame_size = rawi_block.xRes * rawi_block.yRes * rawi_block.raw_info.bits_per_pixel / 8;
             bits_per_pixel = rawi_block.raw_info.bits_per_pixel;
         }
+        else if(!memcmp(buf.blockType, "RAWC", 4))
+        {
+            /* MLP: binning/skipping, so anamorphic or line-skipped clips get the right shape */
+            mlv_rawc_hdr_t rawc_block;
+            if(FIO_ReadFile(in_file, &rawc_block, sizeof(mlv_rawc_hdr_t)) == sizeof(mlv_rawc_hdr_t))
+            {
+                int ax = rawc_block.binning_x + rawc_block.skipping_x;
+                int ay = rawc_block.binning_y + rawc_block.skipping_y;
+                if (ax >= 1 && ay >= 1 && ax <= 8 && ay <= 8)
+                {
+                    mlp_aspect_x = ax;
+                    mlp_aspect_y = ay;
+                }
+            }
+        }
         else if(!memcmp(buf.blockType, "WAVI", 4))
         {
             if(FIO_ReadFile(in_file, &wavi_block, sizeof(mlv_wavi_hdr_t)) != sizeof(mlv_wavi_hdr_t))
@@ -1892,6 +2636,8 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
                 msleep(1000);
                 break;
             }
+            /* MLP11: the clip has sound */
+            if (!mlpa.clip) mlpa_clip_open(filename, xrefs, block_xref->entryCount, &wavi_block);
         }
         else if(!memcmp(buf.blockType, "AUDF", 4))
         {
@@ -1899,9 +2645,9 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
         }
         else if(!memcmp(buf.blockType, "VIDF", 4))
         {
-            mlv_vidf_hdr_t vidf_block;
+            mlv_vidf_hdr_t vidf_block = hb.vidf;
             
-            if(FIO_ReadFile(in_file, &vidf_block, sizeof(mlv_vidf_hdr_t)) != sizeof(mlv_vidf_hdr_t))
+            if(!have_vidf && FIO_ReadFile(in_file, &vidf_block, sizeof(mlv_vidf_hdr_t)) != sizeof(mlv_vidf_hdr_t))
             {
                 bmp_printf(FONT_MED, 30, 190, "File ends prematurely during VIDF");
                 beep();
@@ -1912,7 +2658,15 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
             frame_buf_t *buffer = NULL;
             
             /* now get a buffer from the queue */
-            while (msg_queue_receive(mlv_play_queue_empty, &buffer, 100) && !mlv_play_should_stop());
+            int mlp_got = 0;
+            while (!(mlp_got = !msg_queue_receive(mlv_play_queue_empty, &buffer, 100)) && !mlv_play_should_stop()
+                   && !mlv_play_seek_frame && !mlv_play_seek_req);
+
+            /* MLP9d: paused (all buffers held): a seek must not wait for a free buffer */
+            if (!mlp_got && !mlv_play_should_stop())
+            {
+                continue;
+            }
 
             if (mlv_play_should_stop())
             {
@@ -1924,8 +2678,16 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
                 break;
             }
             
+
+            /* LJ92: Canon's decoder may write 16 bits per pixel (MLP hw16), so make room for that */
+            uint32_t alloc_size = frame_size * 16 / 14;
+            if ((main_header.videoClass & MLV_VIDEO_CLASS_FLAG_LJ92) && !mlp_force_p14)
+            {
+                alloc_size = MAX(alloc_size, (uint32_t) rawi_block.xRes * rawi_block.yRes * 2);
+            }
+
             /* check if the queued buffer has the correct size */
-            if(buffer->frameSize != frame_size)
+            if(buffer->frameSize != frame_size || buffer->allocSize < alloc_size)
             {
                 /* the first few queued don't have anything allocated, so don't free */
                 if(buffer->frameBuffer)
@@ -1934,13 +2696,23 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
                 }
                 
                 buffer->frameSize = frame_size;
-                buffer->frameBuffer = fio_malloc(buffer->frameSize * 16 / 14 + 0x1000);
+                buffer->allocSize = alloc_size;
+                buffer->frameBuffer = fio_malloc(alloc_size + 0x1000);
+
+                /* MLP: not enough memory for 16-bit decoder output? use the old size and 14-bit output for this file */
+                if (!buffer->frameBuffer && alloc_size > frame_size * 16 / 14)
+                {
+                    alloc_size = frame_size * 16 / 14;
+                    buffer->allocSize = alloc_size;
+                    buffer->frameBuffer = fio_malloc(alloc_size + 0x1000);
+                    mlp_force_p14 = 1;
+                }
                 buffer->frameBufferAligned = (void *) (((uint32_t)buffer->frameBuffer + 0x1000) & ~0xFFF);
             }
 
             if(!buffer->frameBuffer)
             {
-                bmp_printf(FONT_MED, 30, 400, "allocation failed");
+                bmp_printf(FONT_MED, 30, 400, "allocation failed (%d KB)", (alloc_size + 0x1000) / 1024);
                 beep();
                 msleep(1000);
                 break;
@@ -1963,6 +2735,7 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
                     {
                         bmp_printf(FONT_MED, 20, 100, "failed to alloc mlv_play_decomp_buf");
                         msleep(10000);
+                        mlpa_clip_close();
                         return;
                     }
                     
@@ -1971,12 +2744,42 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
                     {
                         bmp_printf(FONT_MED, 20, 100, "(failed inSuite)");
                         msleep(10000);
+                        mlpa_clip_close();
                         return;
                     }
                 }
                 
                 /* reading into this one */
                 read_buffer = mlv_play_decomp_buf;
+
+                /* MLP6: second buffer and decoder task (otherwise decode here, as before) */
+                if (!mlp_async && !mlp_decomp_buf2 && mlv_play_engine)
+                {
+                    int mem_size = (buffer->frameSize + 0x1000) & ~0xFFF;
+                    mlp_decomp_buf2 = fio_malloc(mem_size + 0x1000);
+                    if (mlp_decomp_buf2) mlp_decomp_suite2 = CreateMemorySuite(mlp_decomp_buf2, mem_size, 0);
+                    if (mlp_decomp_suite2 && mlp_dec_start()) mlp_async = 1;
+                }
+                if (mlp_async)
+                {
+                    /* wait until the decoder is done with this slot's previous frame */
+                    int waited = 0;
+                    while (take_semaphore(mlp_dec_slot_sem[mlp_slot], 100) && !mlv_play_should_stop() && ++waited < 30);
+                    if (waited >= 30)
+                    {
+                        /* MLP6b: the decoder stopped working: end this clip, decode in the reader from now on */
+                        mlp_dec_broken = 1;
+                        msg_queue_post(mlv_play_queue_empty, (uint32_t) buffer);
+                        break;
+                    }
+                    if (mlv_play_should_stop())
+                    {
+                        give_semaphore(mlp_dec_slot_sem[mlp_slot]);
+                        msg_queue_post(mlv_play_queue_empty, (uint32_t) buffer);
+                        break;
+                    }
+                    read_buffer = mlp_slot ? mlp_decomp_buf2 : mlv_play_decomp_buf;
+                }
             }
             
             /* safety check to make sure the format matches, but allow the saved block to be larger (some dummy data at the end of frame is allowed) */
@@ -1994,27 +2797,62 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
             /* finally read the raw data */
             if(FIO_ReadFile(in_file, read_buffer, read_size) != (int32_t)read_size)
             {
+                if (mlp_async && (main_header.videoClass & MLV_VIDEO_CLASS_FLAG_LJ92)) give_semaphore(mlp_dec_slot_sem[mlp_slot]);
                 bmp_printf(FONT_MED, 30, 190, "File ends prematurely during VIDF raw data");
                 beep();
                 msleep(1000);
                 break;
             }
+
         
             /* update dimensions */
             buffer->xRes = rawi_block.xRes;
             buffer->yRes = rawi_block.yRes;
+            buffer->frameNo = vidf_block.frameNumber;
+            buffer->frameTotal = frame_count;
+            buffer->fps1000 = main_header.sourceFpsDenom ? (uint32_t)((uint64_t) main_header.sourceFpsNom * 1000 / main_header.sourceFpsDenom) : 0;
+            buffer->seekGen = mlv_play_seek_gen;
+            buffer->aspectX = mlp_aspect_x;
+            buffer->aspectY = mlp_aspect_y;
             buffer->bitDepth = rawi_block.raw_info.bits_per_pixel;
             buffer->blackLevel = rawi_block.raw_info.black_level;
             buffer->whiteLevel = rawi_block.raw_info.white_level;
 
             if(main_header.videoClass & MLV_VIDEO_CLASS_FLAG_LJ92)
             {
-                int output_bpp = raw_twk_available() ? 16 : 14;
+                /* hw16: the decoder unpacks to 16 bits per pixel in hardware, the renderer reads plain words */
+                int output_bpp = (raw_twk_available() || (mlv_play_hw16 && !mlp_force_p14)) ? 16 : 14;
+                /* MLP4e: 14-bit LJ92 for the engine: let the decoder write 14-bit packed, the engine reads it in place */
+                /* (not for reduced white level clips: those need the level LUT of the 16-bit path, MLP4f) */
+                if (mlv_play_engine && mlpe.ok >= 0 && rawi_block.raw_info.bits_per_pixel == 14 && !raw_twk_available()
+                    && (!mlpe_needs_gain(rawi_block.raw_info.black_level, rawi_block.raw_info.white_level)
+                        || mlpe_hw_gain_ready(rawi_block.raw_info.black_level, rawi_block.raw_info.white_level)))
+                {
+                    output_bpp = 14;
+                }
+                if (mlp_async)
+                {
+                    struct mlp_dec_job *j = &mlp_dec_jobs[mlp_slot];
+                    j->buffer = buffer;
+                    j->suite = mlp_slot ? mlp_decomp_suite2 : mlv_play_decomp_suite;
+                    j->slot = mlp_slot;
+                    j->out_bpp = output_bpp;
+                    j->xres = rawi_block.xRes;
+                    j->yres = rawi_block.yRes;
+                    j->bpp_in = rawi_block.raw_info.bits_per_pixel;
+                    j->black = rawi_block.raw_info.black_level;
+                    j->white = rawi_block.raw_info.white_level;
+                }
+                else
+                {
+                /* MLP5b: not while the engine job runs (shared C0F37xxx block) */
+                int hw_locked = mlp_hw_sem && take_semaphore(mlp_hw_sem, 1000) == 0;
                 int r = lossless_decompress_raw(
                     mlv_play_decomp_suite, buffer->frameBufferAligned,
                     rawi_block.xRes, rawi_block.yRes, 
                     output_bpp
                 );
+                if (hw_locked) give_semaphore(mlp_hw_sem);
 
                 if (r == -1)
                 {
@@ -2029,6 +2867,7 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
                     buffer->whiteLevel = rawi_block.raw_info.white_level << (16 - rawi_block.raw_info.bits_per_pixel);
                     buffer->bitDepth = 16;
                 }
+                }
             }
             
             if((main_header.videoClass & 0x0F) != MLV_VIDEO_CLASS_RAW)
@@ -2037,36 +2876,17 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
             }
             else
             {
-                /* fill strings to display */
-                snprintf(buffer->messages.topLeft, SCREEN_MSG_LEN, "");
-                snprintf(buffer->messages.topRight, SCREEN_MSG_LEN, "");
+                uint32_t fps100 = main_header.sourceFpsDenom ?
+                    (uint32_t)((uint64_t) main_header.sourceFpsNom * 100 / main_header.sourceFpsDenom) : 0;
+                mlp_video_info(&buffer->messages, filename, rawi_block.xRes, rawi_block.yRes,
+                               fps100, rawi_block.raw_info.bits_per_pixel, main_header.videoClass);
+                if (have_lens) mlp_lens_info(&buffer->messages, &lens_block);
+                if (rtci_block.timestamp)
+                    snprintf(buffer->messages.topRight, SCREEN_MSG_LEN, "%02d.%02d.%04d  %02d:%02d",
+                             rtci_block.tm_mday, rtci_block.tm_mon + 1, 1900 + rtci_block.tm_year,
+                             rtci_block.tm_hour, rtci_block.tm_min);
 
-                if(lens_block.timestamp)
-                {
-                    char *focusMode;
-                    
-                    if((lens_block.autofocusMode & 0x0F) != AF_MODE_MANUAL_FOCUS)
-                    {
-                        focusMode = "AF";
-                    }
-                    else
-                    {
-                        focusMode = "MF";
-                    }
-                    
-                    snprintf(buffer->messages.topRight, SCREEN_MSG_LEN, "%s, %dmm, %s, %s", lens_block.lensName, lens_block.focalLength, lens_block.stabilizerMode?"IS":"no IS", focusMode);
-                }
-                    
-                if(rtci_block.timestamp)
-                {
-                    snprintf(buffer->messages.topLeft, SCREEN_MSG_LEN, "%02d.%02d.%04d %02d:%02d:%02d", rtci_block.tm_mday, rtci_block.tm_mon + 1, 1900 + rtci_block.tm_year, rtci_block.tm_hour, rtci_block.tm_min, rtci_block.tm_sec);
-                }
-                
-                snprintf(buffer->messages.botLeft, SCREEN_MSG_LEN, "%s: %dx%d %dbpp%s", filename, rawi_block.xRes, rawi_block.yRes, rawi_block.raw_info.bits_per_pixel, (main_header.videoClass & MLV_VIDEO_CLASS_FLAG_LJ92)?" LJ92":"");
-                snprintf(buffer->messages.botRight, SCREEN_MSG_LEN, "%d/%d", vidf_block.frameNumber + 1, frame_count);
-                
-                
-                if (mlv_play_exact_fps)
+                if (mlv_play_exact_fps || (mlv_play_sound && mlpa.clip && mlpa_phase == 2))
                 {
                     if (!fps_timer_started)
                     {
@@ -2076,11 +2896,12 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
                     
                     if (fps_timer_started)
                     {
-                        /* wait till it is time to render */
+                        /* wait till it is time to render; MLP10e: not while paused (no ticks
+                         * then since MLP10c: the first frame of a clip opened paused never came) */
                         uint32_t temp = 0;
                         while(msg_queue_receive(mlv_play_queue_fps, &temp, 50))
                         {
-                            if(mlv_play_should_stop())
+                            if(mlv_play_should_stop() || mlv_play_paused)
                             {
                                 break;
                             }
@@ -2088,6 +2909,15 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
                     }
                 }
                 
+                /* MLP6: LJ92 frames go to the decoder task, which passes them on to rendering */
+                if (mlp_async && (main_header.videoClass & MLV_VIDEO_CLASS_FLAG_LJ92))
+                {
+                    msg_queue_post(mlp_dec_queue, mlp_slot + 1);
+                    mlp_slot ^= 1;
+                    block_xref_pos++;
+                    continue;
+                }
+
                 /* queue frame buffer for rendering, retry if queue is full (happens in pause or for slow rendering) */
                 while(1)
                 {
@@ -2105,6 +2935,14 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
                     }
                     else
                     {
+                        static int diag_q = 0;
+                        if (diag_q < 8)
+                        {
+                            char qb[96];
+                            snprintf(qb, sizeof(qb), "STEP queued pos=%d\n", (int) block_xref_pos);
+                            mlv_play_diag(qb);
+                            diag_q++;
+                        }
                         break;
                     }
                 }
@@ -2117,6 +2955,21 @@ static void mlv_play_mlv(char *filename, FILE **chunk_files, uint32_t chunk_coun
     {
         mlv_play_stop_fps_timer();
     }
+    /* MLP6: let the decoder finish (and hand on or give back) its frames first */
+    if (mlp_async)
+    {
+        mlp_dec_stop();
+        for (int i = 0; i < 2; i++)
+        {
+            /* slots are free once the task ended; reset them for the next file */
+            while (!take_semaphore(mlp_dec_slot_sem[i], 1));
+            give_semaphore(mlp_dec_slot_sem[i]);
+        }
+    }
+    if (mlp_decomp_suite2) { DeleteMemorySuite(mlp_decomp_suite2); mlp_decomp_suite2 = NULL; }
+    if (mlp_decomp_buf2) { fio_free(mlp_decomp_buf2); mlp_decomp_buf2 = NULL; }
+
+    mlpa_clip_close();
     free(block_xref);
     
     /* free decompression stuff if needed */
@@ -2205,7 +3058,6 @@ static void mlv_play_raw(char *filename, FILE **chunk_files, uint32_t chunk_coun
                     FIO_SeekSkipFile(chunk_files[chunk_num], next, SEEK_SET);
                 }
 
-                mlv_play_frames_skipped++;
                 i++;
                 continue;
             }
@@ -2224,7 +3076,8 @@ static void mlv_play_raw(char *filename, FILE **chunk_files, uint32_t chunk_coun
         
         frame_buf_t *buffer = NULL;
         
-        while(mlv_play_paused && !mlv_play_should_stop())
+        /* A paused RAW clip still needs its first frame on screen. */
+        while(i != 0 && mlv_play_paused && !mlv_play_should_stop())
         {
             msleep(100);
         }
@@ -2293,17 +3146,19 @@ static void mlv_play_raw(char *filename, FILE **chunk_files, uint32_t chunk_coun
             }
         }
 
-        /* fill strings to display */
-        snprintf(buffer->messages.topLeft, SCREEN_MSG_LEN, "");
-        snprintf(buffer->messages.topRight, SCREEN_MSG_LEN, "");
-            
-        snprintf(buffer->messages.botLeft, SCREEN_MSG_LEN, "%s: %dx%d", filename, res_x, res_y);
-        snprintf(buffer->messages.botRight, SCREEN_MSG_LEN, "%d/%d",  i+1, frame_count-1);
-        
-        
+        /* Legacy RAW has no LENS block, and always stores 14-bit uncompressed frames. */
+        mlp_video_info(&buffer->messages, filename, res_x, res_y, fps1000 / 10, 14, MLV_VIDEO_CLASS_RAW);
+        snprintf(buffer->messages.lens_capture, SCREEN_MSG_LEN, "Frame %d/%d", i + 1, frame_count - 1);
+
         /* update dimensions */
         buffer->xRes = res_x;
         buffer->yRes = res_y;
+        buffer->seekGen = mlv_play_seek_gen;
+        buffer->frameNo = i;
+        buffer->frameTotal = frame_count - 1;
+        buffer->fps1000 = fps1000;
+        buffer->aspectX = 1;
+        buffer->aspectY = 1;
         buffer->bitDepth = 14;
         buffer->blackLevel = raw_info.black_level;
         buffer->whiteLevel = raw_info.white_level;
@@ -2322,7 +3177,7 @@ static void mlv_play_raw(char *filename, FILE **chunk_files, uint32_t chunk_coun
                 uint32_t temp = 0;
                 while(msg_queue_receive(mlv_play_queue_fps, &temp, 50))
                 {
-                    if(mlv_play_should_stop())
+                    if(mlv_play_should_stop() || mlv_play_paused)
                     {
                         break;
                     }
@@ -2345,6 +3200,10 @@ static void mlv_play_raw(char *filename, FILE **chunk_files, uint32_t chunk_coun
 static void mlv_play(char *filename, FILE **chunk_files, uint32_t chunk_count)
 {
     mlv_play_stopfile = 0;
+    /* MLP10b: a frame of the previous clip held while paused is let go, and
+     * the paused view shows this clip's first frame with its info */
+    mlv_play_seek_gen++;
+    if (mlv_play_paused && mlv_play_info == 1) mlv_play_info = 2;
     
     if(mlv_play_is_mlv(chunk_files[0]))
     {
@@ -2354,6 +3213,23 @@ static void mlv_play(char *filename, FILE **chunk_files, uint32_t chunk_count)
     {
         mlv_play_raw(filename, chunk_files, chunk_count);
     }
+}
+
+/* MLP: a finished .MLV with exactly one video frame is a silent picture (photo).
+ * A 0-frame .MLV is an aborted/empty recording and must not enter the playlist. */
+static int mlv_playlist_is_photo(const char *path)
+{
+    FILE *f = FIO_OpenFile(path, O_RDONLY | O_SYNC);
+    if (!f)
+    {
+        return 0;
+    }
+    mlv_file_hdr_t header;
+    int read = FIO_ReadFile(f, &header, sizeof(header));
+    FIO_CloseFile(f);
+    return read == sizeof(header)
+        && !strncmp((char *) header.fileMagic, "MLVI", 4)
+        && header.videoFrameCount <= 1;
 }
 
 static void mlv_playlist_build_path(char *directory)
@@ -2391,6 +3267,12 @@ static void mlv_playlist_build_path(char *directory)
         {
             char *suffix = &file_info.name[strlen(file_info.name) - 3];
             
+            /* MLP: full-res silent pictures are single-frame .MLV files; they are photos, not videos */
+            if(!strcmp("MLV", suffix) && mlv_playlist_is_photo(full_path))
+            {
+                continue;
+            }
+
             if(!strcmp("RAW", suffix) || !strcmp("MLV", suffix))
             {
                 playlist_entry_t *entry = malloc(sizeof(playlist_entry_t));
@@ -2551,21 +3433,61 @@ static void mlv_play_leave_playback()
         free(buffer);
     }
     
+
+    mlpu_thumbs_free();
     vram_clear_lv();
     exit_play_qr_mode();
 }
 
-static void mlv_play_enter_playback()
+static void mlv_play_enter_playback(int start_paused)
 {
+    extern unsigned int task_max;
+    uint32_t render_ret;
+    char tb[192];
+
     /* prepare display */
     NotifyBoxHide();
     enter_play_mode();
     
     /* render task is slave and controlled via these variables */
     mlv_play_render_abort = 0;
+    /* Set the initial state before either playback task can consume it. */
+    mlv_play_paused = start_paused;
+    mlv_play_flush_queue(mlv_play_queue_fps);
     mlv_play_rendering = 1;
-    task_create("mlv_play_render", 0x1d, 0x4000, mlv_play_render_task, NULL);
-    task_create("mlv_play_osd_task", 0x15, 0x4000, mlv_play_osd_task, 0);
+    /* MLP4g: render below the reader (0x1e). The reader only needs the CPU to start each card read
+     * (then DMA runs), so it starts the next read before a frame is rendered: reading and
+     * rendering overlap instead of taking turns. */
+    mlpu_osd_reset();
+    /* MLP: always run the OSD loop inside the render task.  A separate OSD
+     * task needs another 16 KB stack and EOS M's ML heap is too tight for it
+     * (it was refused with task_create error 5).  The render task stack is
+     * tried with 16 KB, then 12 KB, then 8 KB to fit under memory pressure. */
+    mlpu_osd_in_render = 1;
+    snprintf(tb, sizeof(tb), "MEM before render M=%d A=%d tasks=%d max=%x\n",
+             GetFreeMemForMalloc(), GetFreeMemForAllocateMemory(),
+             mlv_play_task_count(), (unsigned) task_max);
+    mlv_play_diag(tb);
+    render_ret = task_create("mlv_play_render", 0x1f, 0x4000, mlv_play_render_task, NULL);
+    if ((render_ret & 1) || render_ret == 0)
+        render_ret = task_create("mlv_play_render", 0x1f, 0x3000, mlv_play_render_task, NULL);
+    if ((render_ret & 1) || render_ret == 0)
+        render_ret = task_create("mlv_play_render", 0x1f, 0x2000, mlv_play_render_task, NULL);
+    snprintf(tb, sizeof(tb), "TASK create render=%x osd=in_render max=%x tasks=%d\n",
+             (unsigned) render_ret, (unsigned) task_max, mlv_play_task_count());
+    mlv_play_diag(tb);
+    snprintf(tb, sizeof(tb), "MEM after render M=%d A=%d\n",
+             GetFreeMemForMalloc(), GetFreeMemForAllocateMemory());
+    mlv_play_diag(tb);
+    if ((render_ret & 1) || render_ret == 0)
+    {
+        mlv_play_diag("RENDER TASK FAILED\n");
+        mlv_play_rendering = 0;
+        mlv_play_render_abort = 1;
+        return;
+    }
+    mlv_play_diag("OSD local in render\n");
+
     
     mlv_play_zoom = 0;
     mlv_play_zoom_x_pct = 0;
@@ -2579,6 +3501,7 @@ static void mlv_play_enter_playback()
         if (buffer)
         {
             buffer->frameSize = 0;
+            buffer->allocSize = 0;
             buffer->frameBuffer = NULL;
             
             msg_queue_post(mlv_play_queue_empty, (uint32_t) buffer);
@@ -2622,13 +3545,18 @@ static void mlv_play_task(void *priv)
         }
     }
 
-    /* get into Canon's PLAY mode */
-    mlv_play_enter_playback();
+    /* The camera PLAY button opens the last clip without autoplay. */
+    mlv_play_enter_playback(priv == NULL);
 
     /* create playlist */
     mlv_play_show_dlg(0, "Building playlist...");
     mlv_playlist_build(0);
     mlv_play_show_dlg(0, 0);
+    {
+        char buf[128];
+        snprintf(buf, sizeof(buf), "PLAYLIST entries=%d\n", (int) mlv_playlist_entries);
+        mlv_play_diag(buf);
+    }
     
     if (filename)
     {
@@ -2650,7 +3578,7 @@ static void mlv_play_task(void *priv)
         }
     }
 
-    /* if called with NULL, or the requested file was not found, play last file found when building playlist */
+    /* if called with NULL, or the requested file was not found, play the newest clip found */
     if(!filename)
     {
         if(mlv_playlist_entries <= 0)
@@ -2658,10 +3586,21 @@ static void mlv_play_task(void *priv)
             mlv_play_show_dlg(2000, "No videos found");
             goto cleanup;
         }
-        
-        strncpy(mlv_play_current_filename, mlv_playlist[mlv_playlist_entries-1].fullPath, sizeof(mlv_play_current_filename));
+
+        /* The scan queue order is filesystem-dependent; PLAY should open the
+         * newest valid recording, not whichever clip happened to be scanned last. */
+        uint32_t best = 0;
+        for (uint32_t i = 1; i < mlv_playlist_entries; i++)
+            if (mlv_playlist[i].timestamp > mlv_playlist[best].timestamp)
+                best = i;
+        strncpy(mlv_play_current_filename, mlv_playlist[best].fullPath, sizeof(mlv_play_current_filename));
     }
-    
+    {
+        char buf[160];
+        snprintf(buf, sizeof(buf), "SELECTED %s\n", mlv_play_current_filename);
+        mlv_play_diag(buf);
+    }
+
     do
     {
         if(!strlen(mlv_play_current_filename))
@@ -2679,7 +3618,13 @@ static void mlv_play_task(void *priv)
             bmp_printf(FONT_MED, 30, 190, "failed to load chunks");
             beep();
             msleep(1000);
+            mlv_play_render_abort = 1;
             goto cleanup;
+        }
+        {
+            char buf[128];
+            snprintf(buf, sizeof(buf), "CHUNKS %d\n", (int) chunk_count);
+            mlv_play_diag(buf);
         }
         
         /* clear anything on screen */
@@ -2687,10 +3632,38 @@ static void mlv_play_task(void *priv)
         
         /* ok now start real playback routines */
         mlv_play(mlv_play_current_filename, chunk_files, chunk_count);
+        {
+            char rb[128];
+            snprintf(rb, sizeof(rb), "TASK returned abort=%d gui=%d\n",
+                     (int) mlv_play_render_abort, (int) gui_state);
+            mlv_play_diag(rb);
+        }
         mlv_play_close_chunks(chunk_files, chunk_count);
         
         /* all files closed, anything to delete? */
         mlv_play_delete_if_requested();
+
+        /* MLP8: Grid button: choose the next clip from the thumbnails */
+        if (mlv_play_grid_req)
+        {
+            mlv_play_grid_req = 0;
+            mlv_play_stopfile = 0;
+            char pick[MAX_PATH] = "";
+            if (mlpu_grid_run(pick, sizeof(pick)))
+            {
+                strncpy(mlv_play_next_filename, pick, sizeof(mlv_play_next_filename));
+            }
+            else if (!mlv_play_render_abort && gui_state == GUISTATE_PLAYMENU && strlen(mlv_play_current_filename))
+            {
+                /* MLP9b: the grid could not open: keep playing instead of leaving the player */
+                strncpy(mlv_play_next_filename, mlv_play_current_filename, sizeof(mlv_play_next_filename));
+            }
+            else
+            {
+                mlv_play_render_abort = 1;
+                break;
+            }
+        }
         
         /* playback finished. wait until... hmm.. something happens */
         while(!strlen(mlv_play_next_filename) && !mlv_play_should_stop())
@@ -2726,7 +3699,10 @@ void mlv_play_file(char *filename)
 {
     gui_stop_menu();
     
-    task_create("mlv_play_task", 0x1e, 0x4000, mlv_play_task, (void*)filename);
+    uint32_t r = task_create("mlv_play_task", 0x1e, 0x3000, mlv_play_task, (void*)filename);
+    char kb[96];
+    snprintf(kb, sizeof(kb), "FILE PLAY task=%x\n", (unsigned) r);
+    mlv_play_diag(kb);
 }
 
 FILETYPE_HANDLER(mlv_play_filehandler)
@@ -2778,6 +3754,10 @@ static unsigned int mlv_play_keypress_cbr(unsigned int key)
                 return 0;
             }
 
+            case MODULE_KEY_PLAY:
+                mlv_play_render_abort = 1;
+                return 0;
+
             case MODULE_KEY_PRESS_SET:
             case MODULE_KEY_WHEEL_UP:
             case MODULE_KEY_WHEEL_DOWN:
@@ -2800,11 +3780,19 @@ static unsigned int mlv_play_keypress_cbr(unsigned int key)
             case MODULE_KEY_UNPRESS_DP:
             case MODULE_KEY_RATE:
             case MODULE_KEY_TRASH:
-            case MODULE_KEY_PLAY:
             case MODULE_KEY_MENU:
             case MODULE_KEY_PRESS_ZOOMIN:
+            case MODULE_KEY_TOUCH_1_FINGER:
+            case MODULE_KEY_UNTOUCH_1_FINGER:
             {
                 msg_queue_post(mlv_play_queue_osd, (uint32_t) key);
+                return 0;
+            }
+
+            /* MLP8: other touch events: not handled, but they must not end playback */
+            case MODULE_KEY_TOUCH_2_FINGER:
+            case MODULE_KEY_UNTOUCH_2_FINGER:
+            {
                 return 0;
             }
 
@@ -2830,9 +3818,30 @@ static unsigned int mlv_play_keypress_cbr(unsigned int key)
             }
         }
     }
-    else if(raw_video_enabled || mlv_video_enabled)
+    else
     {
+        if (key == MODULE_KEY_PLAY)
+        {
+            char kb[192];
+            snprintf(kb, sizeof(kb),
+                     "KEY PLAY movie=%d menu=%d lv_idle=%d rec=%d gui=%d memM=%d memA=%d tasks=%d\n",
+                     (int) is_movie_mode(), (int) gui_menu_shown(), (int) liveview_display_idle(),
+                     (int) RECORDING, (int) gui_state, GetFreeMemForMalloc(),
+                     GetFreeMemForAllocateMemory(), mlv_play_task_count());
+            mlv_play_diag(kb);
+        }
+
+        /* The camera PLAY button opens the player in Movie LiveView even
+         * when RAW video recording is disabled.  The hotkey must not depend
+         * on the recording setting. */
         if (!is_movie_mode())
+            return 1;
+
+        /* ML/Video OS menus can be drawn transparently over LiveView, so
+         * liveview_display_idle() may still pass while the settings menu is
+         * shown.  PLAY inside the menu must stay with the menu (ML maps it
+         * to the Q action); it must not launch the player behind the menu. */
+        if (gui_menu_shown())
             return 1;
 
         if (!liveview_display_idle())
@@ -2845,7 +3854,10 @@ static unsigned int mlv_play_keypress_cbr(unsigned int key)
         {
             case MODULE_KEY_PLAY:
             {
-                task_create("mlv_play_task", 0x1e, 0x4000, mlv_play_task, NULL);
+                uint32_t r = task_create("mlv_play_task", 0x1e, 0x3000, mlv_play_task, NULL);
+                char kb[96];
+                snprintf(kb, sizeof(kb), "KEY PLAY task=%x\n", (unsigned) r);
+                mlv_play_diag(kb);
                 return 0;
             }
         }
@@ -2857,11 +3869,15 @@ static unsigned int mlv_play_keypress_cbr(unsigned int key)
 
 static unsigned int mlv_play_init()
 {
-    /* setup log file */
-    mlv_play_trace_ctx = trace_start("mlv_play", "mlv_play.log");
-    trace_set_flushrate(mlv_play_trace_ctx, 500);
-    trace_format(mlv_play_trace_ctx, TRACE_FMT_TIME_REL | TRACE_FMT_COMMENT, ' ');
-    
+    {
+        extern unsigned int task_max;
+        char ib[160];
+        snprintf(ib, sizeof(ib), "INIT mlv_play memM=%d memA=%d tasks=%d max=%x\n",
+                 GetFreeMemForMalloc(), GetFreeMemForAllocateMemory(),
+                 mlv_play_task_count(), (unsigned) task_max);
+        mlv_play_diag(ib);
+    }
+
     /* setup queues for frame buffers */
     mlv_play_queue_empty = (struct msg_queue *) msg_queue_create("mlv_play_queue_empty", 10);
     mlv_play_queue_render = (struct msg_queue *) msg_queue_create("mlv_play_queue_render", 10);
@@ -2875,6 +3891,7 @@ static unsigned int mlv_play_init()
     fileman_register_type("MLV", "MLV Video", mlv_play_filehandler);
     
     mlv_play_sem = create_named_semaphore("mlv_play_running", SEM_CREATE_UNLOCKED);
+    mlp_hw_sem = create_named_semaphore("mlp_hw", SEM_CREATE_UNLOCKED);
     
     return 0;
 }
@@ -2899,4 +3916,11 @@ MODULE_PROPHANDLERS_END()
 MODULE_CONFIGS_START()
     MODULE_CONFIG(mlv_play_quality)
     MODULE_CONFIG(mlv_play_exact_fps)
+    MODULE_CONFIG(mlv_play_sound)
+    MODULE_CONFIG(mlv_play_volume)
+    MODULE_CONFIG(mlv_play_hw16)
+    MODULE_CONFIG(mlv_play_engine)
+    MODULE_CONFIG(mlv_play_hw_resize)
+    MODULE_CONFIG(mlv_play_dbuf)
+    MODULE_CONFIG(mlv_play_fullscreen)
 MODULE_CONFIGS_END()

@@ -225,6 +225,10 @@ const canon_option_t canon_options[CANON_OPTION_COUNT] = {
     { "Square", "1:1", 0 },
     { "Vertical", "9:16", 0 },
     { "Widescreen", "16:9", 0 },
+    { "Orange", "", 0 },
+    { "Dark Red", "", 0 },
+    { "Dark Blue", "", 0 },
+    { "Dark Green", "", 0 },
 };
 
 const canon_row_t canon_rows[CANON_ROW_COUNT] = {
@@ -297,6 +301,7 @@ const canon_row_t canon_rows[CANON_ROW_COUNT] = {
     { "recNotify", "REC/STBY notify", "Recording-state notification: Red Crossout warns in standby; REC/STBY is a small text indicator.", 40, 157, 3, 0xffff, 1 },
     { "shutterFineTune", "Shutter fine-tuning", "Use Left/Right to trim shutter timing in ±1 steps (range -500...+500). 0 is OFF. Adjust until the shutter reads 180°.", 18, 0, 0, 0xffff, 4 },
     { "sdFrequency", "SD Frequency", "SD overclock. Restart the camera to apply.", 68, 211, 4, 0xffff, 1 },
+    { "theme", "Theme", "Video OS accent colour. The simplified ML menus stay blue.", 83, 224, 4, 0xffff, 1 },
     { "language", "Language", "Menu language. English and Japanese are loaded.", 74, 217, 2, 0xffff, 1 },
     { "cropMarks", "Cropmarks", "Show a stock bitmap from ML/CROPMKS. Never recorded.", 76, 0, 0, 0xffff, 0 },
     { "cropBitmap", "Marker", "Choose one of our five Video OS cropmark guides: Academy, Cinemascope, Square, Vertical or Widescreen.", 77, 219, 5, 76, 1 },
@@ -341,16 +346,17 @@ const canon_page_t canon_pages[CANON_PAGE_COUNT] = {
     { "", 26, 6 },
     { "", 32, 6 },
     { "", 38, 3 },
-    { "", 69, 5 },
+    { "", 70, 5 },
     { "", 41, 11 },
     { "", 52, 7 },
     { "", 59, 3 },
-    { "", 62, 13 },
-    { "", 75, 6 },
-    { "", 81, 4 },
-    { "", 85, 7 },
-    { "", 92, 5 },
-    { "", 97, 3 },
+    { "", 68, 2 },
+    { "", 76, 6 },
+    { "", 82, 4 },
+    { "", 86, 7 },
+    { "", 93, 5 },
+    { "", 98, 3 },
+    { "", 62, 14 },
 };
 
 const canon_tab_t canon_tabs[CANON_TAB_COUNT] = {
@@ -359,8 +365,8 @@ const canon_tab_t canon_tabs[CANON_TAB_COUNT] = {
     { "Recording / Media Setup", 4, 4 },
     { "Audio", 8, 1 },
     { "Screen", 14, 5 },
-    { "Media & Playback", 12, 1 },
-    { "My Menu", 13, 1 },
+    { "Preferences", 12, 2 },
+    { "My Menu", 19, 1 },
 };
 
 const char *const canon_value_initial[CANON_VALUE_COUNT] = {
@@ -446,5 +452,6 @@ const char *const canon_value_initial[CANON_VALUE_COUNT] = {
     "OFF",
     "",
     "OFF",
-    "ON"
+    "ON",
+    "Orange"
 };

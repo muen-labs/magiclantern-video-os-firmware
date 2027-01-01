@@ -473,6 +473,7 @@ enum menu_renderer_key
     MENU_RENDERER_KEY_DOWN,
     MENU_RENDERER_KEY_SET,
     MENU_RENDERER_KEY_BACK,
+    MENU_RENDERER_KEY_Q,   /* PLAY acting as ML's Q action (EOS M has no Q key) */
 };
 
 struct menu_renderer

@@ -51,7 +51,8 @@ MODULE_OBJS = $(BUILD_DIR)/lvgl_ui_gc.o
 
 LVGL_UI_GC_ROOTS = -u __module_info_$(MODULE_NAME) \
                    -u __module_strings_$(MODULE_NAME) \
-                   -u __module_prophandlers_$(MODULE_NAME)
+                   -u __module_prophandlers_$(MODULE_NAME) \
+                   -u __module_config_$(MODULE_NAME)
 
 # Draw types our UI never uses: their calls go to stubs in lvgl_trim.c,
 # so the gc link drops LVGL's code for them (~30 kB, see lvgl_trim.c)
