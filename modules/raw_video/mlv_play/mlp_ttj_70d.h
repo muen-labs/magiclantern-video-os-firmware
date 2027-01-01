@@ -104,10 +104,9 @@ static void mlpt_fill_args(uint32_t args[MLPT_ARGS_WORDS], int w, int h,
     /* RD1 (+0x48..+0x5C): word 4 = input address */
     if (rd1_buf)
         args[0x58 / 4] = (uint32_t) UNCACHEABLE(rd1_buf);
-    /* WR1 (+0x78..+0x8C): word 4 = JPEG output address */
-    if (wr1_buf)
-        args[0x88 / 4] = (uint32_t) UNCACHEABLE(wr1_buf);
-    /* WR2 (+0x90..+0xA4): word 4 = YUV422 output address */
+    /* WR1 (+0x78..+0x8C): JPEG PackMem suite handle; 0 skips WR1 cleanly (0xFF42D868) */
+    args[0x88 / 4] = wr1_buf ? (uint32_t) wr1_buf : 0;
+    /* WR2 (+0x90..+0xA4): word 4 = YUV422 linear buffer (EDMAC 0x14, no PackMem) */
     if (wr2_buf)
         args[0xA0 / 4] = (uint32_t) UNCACHEABLE(wr2_buf);
 }

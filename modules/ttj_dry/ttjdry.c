@@ -415,7 +415,7 @@ static void run_ttj_test(void *priv, int delta)
     *(uint16_t *)(b + 0x3C) = (uint16_t) h;
     b[0x44] = 8;
     args[0x58 / 4] = (uint32_t) UNCACHEABLE(rd1);
-    args[0x88 / 4] = (uint32_t) UNCACHEABLE(wr1);
+    args[0x88 / 4] = 0; /* skip WR1 (JPEG PackMem) — verified 0xFF42D868 beq skip */
     args[0xA0 / 4] = (uint32_t) UNCACHEABLE(wr2);
 
     void *(*create_lock)(uint32_t *) = (void *) MLPT_CREATE_LOCK;
@@ -462,6 +462,39 @@ static void run_ttj_test(void *priv, int delta)
     beep();
 }
 
+static void dump_engio_list(FILE *l, const char *name, uint32_t addr, int max_pairs)
+{
+    my_fprintf(l, "\n=== %s @ 0x%08X ===\n", name, addr);
+    for (int i = 0; i < max_pairs; i++)
+    {
+        uint32_t reg = MEM(addr + i * 8);
+        uint32_t val = MEM(addr + i * 8 + 4);
+        my_fprintf(l, "  %3d: 0x%08X = 0x%08X\n", i, reg, val);
+        if (reg == 0xFFFFFFFF)
+            break;
+    }
+}
+
+static void run_ttj_dump(void *priv, int delta)
+{
+    (void) priv; (void) delta;
+    if (!is_camera("70D", "1.1.2"))
+    {
+        status = "70D 1.1.2 only";
+        return;
+    }
+    FILE *l = FIO_CreateFile("ML/LOGS/TTJ_LIST.LOG");
+    if (!l) { status = "TTJ log err"; return; }
+    my_fprintf(l, "70D 1.1.2 TTJ register list dump (read-only)\n");
+    dump_engio_list(l, "list0", 0x00096B78, 300);
+    dump_engio_list(l, "list2", 0x000972F0, 64);
+    dump_engio_list(l, "list3", 0x000973A8, 64);
+    dump_engio_list(l, "list4", 0x00097430, 64);
+    FIO_CloseFile(l);
+    status = "DUMPED OK";
+    beep();
+}
+
 static MENU_UPDATE_FUNC(dry_update)
 {
     MENU_SET_VALUE("%s", status);
@@ -491,6 +524,12 @@ static struct menu_entry dry_menu[] = {
         .select = run_ttj_test,
         .update = dry_update,
         .help = "Runs 1 scratch 256x128 TwoInTwoOutJpegPath call (no LCD change).",
+    },
+    {
+        .name = "70D TTJ Dump",
+        .select = run_ttj_dump,
+        .update = dry_update,
+        .help = "Read-only dump of TTJ list0/2/3/4 to ML/LOGS/TTJ_LIST.LOG.",
     },
 };
 
